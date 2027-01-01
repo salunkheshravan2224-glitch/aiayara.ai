@@ -28,6 +28,7 @@ class SettingsRepository(private val context: Context) {
         val SPEECH_PITCH = floatPreferencesKey("speech_pitch")
         val AUTO_SPEAK = booleanPreferencesKey("auto_speak")
         val WAKE_WORD = booleanPreferencesKey("wake_word")
+        val MIC_MUTED = booleanPreferencesKey("mic_muted")
         val WEATHER_CITY = stringPreferencesKey("weather_city")
         val WALLPAPER_PATH = stringPreferencesKey("wallpaper_path")
         val WALLPAPER_DIM = floatPreferencesKey("wallpaper_dim")
@@ -45,10 +46,11 @@ class SettingsRepository(private val context: Context) {
             speechPitch = (prefs[Keys.SPEECH_PITCH] ?: 1.12f).coerceIn(0.75f, 1.4f),
             autoSpeakReplies = prefs[Keys.AUTO_SPEAK] ?: true,
             wakeWordEnabled = prefs[Keys.WAKE_WORD] ?: false,
+            isMicMuted = prefs[Keys.MIC_MUTED] ?: false,
             weatherCity = prefs[Keys.WEATHER_CITY]?.takeIf { it.isNotBlank() } ?: "Pune",
             wallpaperPath = prefs[Keys.WALLPAPER_PATH] ?: "",
-            wallpaperDim = (prefs[Keys.WALLPAPER_DIM] ?: 0.36f).coerceIn(0f, 0.80f),
-            wallpaperBlurDp = (prefs[Keys.WALLPAPER_BLUR_DP] ?: 12f).coerceIn(0f, 28f)
+            wallpaperDim = (prefs[Keys.WALLPAPER_DIM] ?: 0.12f).coerceIn(0f, 0.80f),
+            wallpaperBlurDp = (prefs[Keys.WALLPAPER_BLUR_DP] ?: 0f).coerceIn(0f, 28f)
         )
     }
 
@@ -78,6 +80,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setWakeWordEnabled(enabled: Boolean) {
         context.aiyaraDataStore.edit { it[Keys.WAKE_WORD] = enabled }
+    }
+
+    suspend fun setMicMuted(muted: Boolean) {
+        context.aiyaraDataStore.edit { it[Keys.MIC_MUTED] = muted }
     }
 
     suspend fun setWeatherCity(city: String) {

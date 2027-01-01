@@ -165,6 +165,19 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                         null
                     }
                 }
+                if (WakeWordService.isMuted.value != s.isMicMuted) {
+                    WakeWordService.setMuted(context, s.isMicMuted)
+                }
+            }
+        }
+        viewModelScope.launch {
+            WakeWordService.isMuted.collect { serviceMuted ->
+                if (settings.value.isMicMuted != serviceMuted) {
+                    settingsRepo.setMicMuted(serviceMuted)
+                    if (serviceMuted) {
+                        speechManager.stopListening()
+                    }
+                }
             }
         }
     }
@@ -301,6 +314,10 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
             AssistantOrbState.LISTENING -> speechManager.stopListening()
             AssistantOrbState.SPEAKING -> speechManager.stopSpeaking()
             else -> {
+                if (settings.value.isMicMuted) {
+                    _statusBanner.value = "Microphone is muted for privacy. Tap Unmute to speak."
+                    return
+                }
                 _statusBanner.value = null
                 speechManager.startListening(settings.value.selectedLanguage)
             }
@@ -308,6 +325,10 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startListeningFromWakeWord() {
+        if (settings.value.isMicMuted) {
+            _statusBanner.value = "Microphone is muted for privacy. Unmute to talk with AIYARA."
+            return
+        }
         _statusBanner.value = "Hey AIYARA detected — listening..."
         speechManager.startListening(settings.value.selectedLanguage)
     }
@@ -737,7 +758,9 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                     val bmp = WallpaperStorage.loadBitmap(path)
                     _wallpaperBitmap.value = bmp
                     settingsRepo.setWallpaperPath(path)
-                    _statusBanner.value = "Liquid glass wallpaper updated."
+                    settingsRepo.setWallpaperDim(0.12f)
+                    settingsRepo.setWallpaperBlurDp(0f)
+                    _statusBanner.value = "Wallpaper updated."
                 },
                 onFailure = { e ->
                     _statusBanner.value = "Could not load wallpaper: ${e.localizedMessage ?: "unsupported image"}."
@@ -806,12 +829,34 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
         _statusBanner.value = msg
     }
 
+    fun setMicMuted(muted: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setMicMuted(muted)
+            WakeWordService.setMuted(context, muted)
+            if (muted) {
+                speechManager.stopListening()
+                _statusBanner.value = "Microphone muted. Wake word & voice listening paused."
+            } else {
+                _statusBanner.value = "Microphone unmuted. AIYARA is ready to listen."
+            }
+        }
+    }
+
+    fun openDefaultAssistantSettings() {
+        val (ok, msg) = deviceControl.openSettingsScreen("assistant")
+        if (!ok) _statusBanner.value = msg
+    }
+
     fun setWakeWordEnabled(enabled: Boolean) {
         viewModelScope.launch {
             if (enabled) {
                 if (!deviceControl.hasMicPermission()) {
                     _statusBanner.value = "Grant microphone permission first to enable Hey AIYARA."
                     return@launch
+                }
+                if (settings.value.isMicMuted) {
+                    settingsRepo.setMicMuted(false)
+                    WakeWordService.setMuted(context, false)
                 }
                 val started = WakeWordService.start(context)
                 settingsRepo.setWakeWordEnabled(started)

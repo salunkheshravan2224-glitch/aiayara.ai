@@ -57,10 +57,11 @@ data class AppSettings(
     val speechPitch: Float = 1.12f,
     val autoSpeakReplies: Boolean = true,
     val wakeWordEnabled: Boolean = false,
+    val isMicMuted: Boolean = false,
     val weatherCity: String = "Pune",
     val wallpaperPath: String = "",
-    val wallpaperDim: Float = 0.36f,
-    val wallpaperBlurDp: Float = 12f
+    val wallpaperDim: Float = 0.12f,
+    val wallpaperBlurDp: Float = 0f
 )
 
 data class VoiceOption(

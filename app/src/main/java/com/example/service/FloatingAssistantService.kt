@@ -9,9 +9,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -46,9 +48,14 @@ class FloatingAssistantService : Service() {
     private var bubbleView: View? = null
     private var panelView: View? = null
     private var panelStatusText: TextView? = null
+    private var panelStateChip: TextView? = null
+    private var waveBars: List<View> = emptyList()
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var speechRecognizer: SpeechRecognizer? = null
+    private var bubblePulseAnimator: ValueAnimator? = null
+    private var waveAnimator: ValueAnimator? = null
     private var isListening = false
+    private var overlayState: String = STATE_IDLE
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -214,8 +221,99 @@ class FloatingAssistantService : Service() {
         bubbleView = container
         try {
             windowManager?.addView(container, params)
+            applyBubbleStateAnimation(STATE_IDLE)
         } catch (_: Exception) {
             stopSelf()
+        }
+    }
+
+    private fun applyBubbleStateAnimation(state: String) {
+        overlayState = state
+        val bubble = bubbleView ?: return
+        bubblePulseAnimator?.cancel()
+        val colors = when (state) {
+            STATE_LISTENING -> intArrayOf(
+                Color.parseColor("#E6EC4899"),
+                Color.parseColor("#E69333EA"),
+                Color.parseColor("#E63B82F6")
+            )
+            STATE_PROCESSING -> intArrayOf(
+                Color.parseColor("#E68B5CF6"),
+                Color.parseColor("#E66366F1"),
+                Color.parseColor("#E606B6D4")
+            )
+            STATE_SPEAKING -> intArrayOf(
+                Color.parseColor("#E610B981"),
+                Color.parseColor("#E600D4FF"),
+                Color.parseColor("#E66366F1")
+            )
+            else -> intArrayOf(
+                Color.parseColor("#CC00D4FF"),
+                Color.parseColor("#CC3B82F6"),
+                Color.parseColor("#CC9333EA")
+            )
+        }
+        bubble.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+            shape = GradientDrawable.OVAL
+            setStroke(dp(2), Color.parseColor("#DDFFFFFF"))
+        }
+
+        val (targetScale, durationMs) = when (state) {
+            STATE_LISTENING -> 1.14f to 520L
+            STATE_PROCESSING -> 1.09f to 700L
+            STATE_SPEAKING -> 1.12f to 420L
+            else -> 1.05f to 1600L
+        }
+        bubblePulseAnimator = ValueAnimator.ofFloat(1.0f, targetScale).apply {
+            duration = durationMs
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { anim ->
+                val s = anim.animatedValue as Float
+                bubble.scaleX = s
+                bubble.scaleY = s
+            }
+            start()
+        }
+
+        panelStateChip?.text = when (state) {
+            STATE_LISTENING -> "● Listening"
+            STATE_PROCESSING -> "● Thinking"
+            STATE_SPEAKING -> "● Speaking"
+            else -> "● Ready"
+        }
+        updateWaveformAnimation(state)
+    }
+
+    private fun updateWaveformAnimation(state: String) {
+        waveAnimator?.cancel()
+        val bars = waveBars
+        if (bars.isEmpty()) return
+        val active = state == STATE_LISTENING || state == STATE_PROCESSING || state == STATE_SPEAKING
+        if (!active) {
+            bars.forEach { it.scaleY = 0.25f }
+            return
+        }
+        val color = when (state) {
+            STATE_LISTENING -> Color.parseColor("#F472B6")
+            STATE_PROCESSING -> Color.parseColor("#A78BFA")
+            else -> Color.parseColor("#22D3EE")
+        }
+        bars.forEach { bar ->
+            (bar.background as? GradientDrawable)?.setColor(color)
+        }
+        waveAnimator = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
+            duration = if (state == STATE_PROCESSING) 1100L else 680L
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { anim ->
+                val phase = anim.animatedValue as Float
+                bars.forEachIndexed { idx, bar ->
+                    val wave = kotlin.math.sin((phase + idx * 0.85f).toDouble()).toFloat()
+                    bar.scaleY = 0.30f + ((wave + 1f) * 0.5f) * 0.70f
+                }
+            }
+            start()
         }
     }
 
@@ -255,16 +353,48 @@ class FloatingAssistantService : Service() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val stateBadge = TextView(this).apply {
+            text = "● Ready"
+            setTextColor(Color.parseColor("#38BDF8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        panelStateChip = stateBadge
         val closeBtn = makeChip("✕") { dismissPanel() }
         headerRow.addView(title)
+        headerRow.addView(stateBadge)
         headerRow.addView(closeBtn)
         card.addView(headerRow)
 
+        val waveRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val bars = mutableListOf<View>()
+        repeat(5) {
+            val bar = View(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(4).toFloat()
+                    setColor(Color.parseColor("#38BDF8"))
+                }
+                scaleY = 0.25f
+            }
+            val lp = LinearLayout.LayoutParams(dp(6), dp(22)).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+            }
+            waveRow.addView(bar, lp)
+            bars.add(bar)
+        }
+        waveBars = bars
+        card.addView(waveRow)
+
         val status = TextView(this).apply {
-            text = "Tap Speak or use quick hands-free controls below."
+            text = "Hello! I'm AIYARA. Tap Speak or use hands-free controls."
             setTextColor(Color.parseColor("#B8C7E8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, dp(6), 0, dp(10))
+            setPadding(0, dp(4), 0, dp(10))
         }
         panelStatusText = status
         card.addView(status)
@@ -369,6 +499,10 @@ class FloatingAssistantService : Service() {
     }
 
     private fun startOverlaySpeech() {
+        if (WakeWordService.isMuted.value) {
+            panelStatusText?.text = "Microphone is muted. Unmute in AIYARA Privacy settings."
+            return
+        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -382,6 +516,7 @@ class FloatingAssistantService : Service() {
         if (isListening) {
             speechRecognizer?.stopListening()
             isListening = false
+            applyBubbleStateAnimation(STATE_PROCESSING)
             return
         }
         try {
@@ -390,6 +525,7 @@ class FloatingAssistantService : Service() {
                 speechRecognizer?.setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
                         isListening = true
+                        applyBubbleStateAnimation(STATE_LISTENING)
                         panelStatusText?.text = "Listening... speak in MR, HI, or EN."
                     }
                     override fun onBeginningOfSpeech() = Unit
@@ -397,10 +533,12 @@ class FloatingAssistantService : Service() {
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
                     override fun onEndOfSpeech() {
                         isListening = false
+                        applyBubbleStateAnimation(STATE_PROCESSING)
                     }
                     override fun onEvent(eventType: Int, params: Bundle?) = Unit
                     override fun onError(error: Int) {
                         isListening = false
+                        applyBubbleStateAnimation(STATE_IDLE)
                         panelStatusText?.text = "Didn't catch that. Tap Speak to try again."
                     }
                     override fun onPartialResults(partialResults: Bundle?) {
@@ -411,10 +549,12 @@ class FloatingAssistantService : Service() {
                     }
                     override fun onResults(results: Bundle?) {
                         isListening = false
+                        applyBubbleStateAnimation(STATE_PROCESSING)
                         val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
                         if (!spoken.isNullOrBlank()) {
                             handleOverlayCommand(spoken)
                         } else {
+                            applyBubbleStateAnimation(STATE_IDLE)
                             panelStatusText?.text = "No speech detected."
                         }
                     }
@@ -460,11 +600,16 @@ class FloatingAssistantService : Service() {
         }
 
         if (handledRightHere != null) {
+            applyBubbleStateAnimation(STATE_SPEAKING)
             panelStatusText?.text = "$spoken\n→ $handledRightHere"
+            panelView?.postDelayed({
+                if (overlayState == STATE_SPEAKING) applyBubbleStateAnimation(STATE_IDLE)
+            }, 1800L)
             return
         }
 
         // Route full AI / WhatsApp / Call / App Launch commands into AIYARA MainActivity
+        applyBubbleStateAnimation(STATE_IDLE)
         dismissPanel()
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -475,6 +620,11 @@ class FloatingAssistantService : Service() {
 
     private fun dismissPanel() {
         isListening = false
+        waveAnimator?.cancel()
+        waveAnimator = null
+        waveBars = emptyList()
+        panelStateChip = null
+        applyBubbleStateAnimation(STATE_IDLE)
         try {
             speechRecognizer?.cancel()
         } catch (_: Exception) {
@@ -492,6 +642,8 @@ class FloatingAssistantService : Service() {
     }
 
     override fun onDestroy() {
+        bubblePulseAnimator?.cancel()
+        bubblePulseAnimator = null
         dismissPanel()
         try {
             speechRecognizer?.destroy()
@@ -522,6 +674,10 @@ class FloatingAssistantService : Service() {
         const val NOTIFICATION_ID = 4205
         const val ACTION_STOP = "com.example.action.STOP_FLOATING_OVERLAY"
         const val EXTRA_VOICE_COMMAND = "extra_overlay_voice_command"
+        const val STATE_IDLE = "idle"
+        const val STATE_LISTENING = "listening"
+        const val STATE_PROCESSING = "processing"
+        const val STATE_SPEAKING = "speaking"
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()

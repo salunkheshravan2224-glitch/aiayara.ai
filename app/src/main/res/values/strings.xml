@@ -6,6 +6,11 @@
     <string name="wake_service_title">AIYARA AI is listening</string>
     <string name="wake_service_text">Say \"Hey AIYARA\" to wake your assistant. Tap to open.</string>
     <string name="wake_service_stop">Stop</string>
+    <string name="wake_service_mute">Mute</string>
+    <string name="wake_service_unmute">Unmute</string>
+    <string name="wake_service_muted_title">AIYARA AI is muted</string>
+    <string name="wake_service_muted_text">Microphone paused for privacy. Tap Unmute to resume.</string>
+    <string name="assistant_greeting">Hello! I\'m AIYARA. How can I help you?</string>
     <string name="overlay_service_channel_name">Floating Assistant</string>
     <string name="overlay_service_channel_desc">Shows the draggable AIYARA voice bubble over other apps</string>
     <string name="overlay_service_title">AIYARA floating bubble active</string>
@@ -18,6 +23,7 @@
     <string name="ai_placeholder_notice">AI chat requires Firebase AI Logic (declined during setup). Currently showing labeled sample AI replies. Voice, phone controls, calculator, alarms, battery &amp; live weather work natively.</string>
     <string name="cd_voice_orb">AIYARA animated voice orb. Tap to speak.</string>
     <string name="cd_mic_button">Start or stop listening</string>
+    <string name="cd_mic_mute">Mute or unmute microphone</string>
     <string name="cd_send_message">Send message</string>
     <string name="cd_stop_speaking">Stop speaking</string>
     <string name="cd_back">Navigate back</string>

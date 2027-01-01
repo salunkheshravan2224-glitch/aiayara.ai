@@ -42,7 +42,9 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         enableEdgeToEdge()
 
-        if (intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false) == true) {
+        if (intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false) == true ||
+            intent?.action == Intent.ACTION_ASSIST
+        ) {
             wakeTriggeredState.value = true
         }
         intent?.getStringExtra(FloatingAssistantService.EXTRA_VOICE_COMMAND)
@@ -136,7 +138,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false)) {
+        if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false) ||
+            intent.action == Intent.ACTION_ASSIST
+        ) {
             wakeTriggeredState.value = true
         }
         intent.getStringExtra(FloatingAssistantService.EXTRA_VOICE_COMMAND)

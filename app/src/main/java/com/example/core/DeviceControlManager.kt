@@ -344,6 +344,11 @@ class DeviceControlManager(private val context: Context) {
                 Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS) to "Accessibility settings",
                 Intent(Settings.ACTION_SETTINGS) to "Settings"
             )
+            "assistant" -> listOf(
+                Intent(Settings.ACTION_VOICE_INPUT_SETTINGS) to "Default digital assistant settings",
+                Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) to "Default apps settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
             else -> listOf(Intent(Settings.ACTION_SETTINGS) to "Settings")
         }
 

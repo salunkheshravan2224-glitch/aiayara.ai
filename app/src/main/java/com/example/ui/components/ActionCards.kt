@@ -65,6 +65,7 @@ import androidx.compose.runtime.remember
 import com.example.R
 import com.example.data.model.PendingSensitiveAction
 import com.example.ui.theme.AiyaraTheme
+import com.example.ui.theme.LocalAiyaraColors
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -85,21 +86,43 @@ fun AmbientAiyaraBackground(
     if (wallpaperBitmap != null) {
         val imageBitmap = remember(wallpaperBitmap) { wallpaperBitmap.asImageBitmap() }
         val supportsHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        val effectiveDim = if (supportsHardwareBlur) {
-            wallpaperDim.coerceIn(0f, 0.85f)
-        } else {
-            // Boost frosted veil slightly on Android 7-11 where GPU RenderEffect blur is unavailable
-            (wallpaperDim + 0.16f).coerceIn(0.16f, 0.88f)
-        }
+        val effectiveDim = wallpaperDim.coerceIn(0f, 0.80f)
+        // Pure neutral scrim so the user's gallery photo keeps its real colors without any blue wash
         val scrimColor = if (ext.isDark) {
-            Color(0xFF04091B).copy(alpha = effectiveDim)
+            Color.Black.copy(alpha = effectiveDim)
         } else {
-            Color(0xFFF2F7FF).copy(alpha = effectiveDim)
+            Color.White.copy(alpha = effectiveDim)
+        }
+        // Switch translucent cards and nav bars to neutral frosted glass over custom wallpapers
+        val wallpaperExtendedColors = remember(ext) {
+            if (ext.isDark) {
+                ext.copy(
+                    glassSurface = Color(0x66000000),
+                    glassSurfaceHighlight = Color(0x38202020),
+                    glassBorder = Color(0x44FFFFFF),
+                    glassRimTop = Color(0x66FFFFFF),
+                    glassRimBottom = Color(0x22FFFFFF),
+                    glassNavFill = Color(0x99101010),
+                    glassActivePill = Color(0x44FFFFFF),
+                    glassSheen = Color(0x18FFFFFF)
+                )
+            } else {
+                ext.copy(
+                    glassSurface = Color(0x88FFFFFF),
+                    glassSurfaceHighlight = Color(0xB3FFFFFF),
+                    glassBorder = Color(0x80FFFFFF),
+                    glassRimTop = Color(0xE6FFFFFF),
+                    glassRimBottom = Color(0x4DFFFFFF),
+                    glassNavFill = Color(0xB8FFFFFF),
+                    glassActivePill = Color(0x26000000),
+                    glassSheen = Color(0x40FFFFFF)
+                )
+            }
         }
         Box(modifier = modifier.fillMaxSize()) {
             Image(
                 bitmap = imageBitmap,
-                contentDescription = "Liquid glass wallpaper background",
+                contentDescription = "Custom wallpaper background",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
@@ -111,22 +134,16 @@ fun AmbientAiyaraBackground(
                         }
                     )
             )
-            // Frosted dim scrim + subtle iridescent top-to-bottom liquid sheen
+            // Neutral dim veil for readability without tinting the image light blue
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(scrimColor)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                ext.orbCyan.copy(alpha = if (ext.isDark) 0.12f else 0.08f),
-                                Color.Transparent,
-                                ext.orbViolet.copy(alpha = if (ext.isDark) 0.18f else 0.10f)
-                            )
-                        )
-                    )
             )
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            CompositionLocalProvider(
+                LocalAiyaraColors provides wallpaperExtendedColors,
+                LocalContentColor provides MaterialTheme.colorScheme.onBackground
+            ) {
                 content()
             }
         }

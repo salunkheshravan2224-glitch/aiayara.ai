@@ -24,12 +24,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Assistant
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -113,6 +115,8 @@ fun SettingsScreen(
     onSetSpeechPitch: (Float) -> Unit,
     onSetAutoSpeak: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
+    onToggleMicMute: (Boolean) -> Unit,
+    onOpenDefaultAssistantSettings: () -> Unit,
     onSaveWeatherCity: (String) -> Unit,
     onRequestMicPermission: () -> Unit,
     onRequestContactsPermission: () -> Unit,
@@ -352,7 +356,7 @@ fun SettingsScreen(
                 if (wallpaperBitmap != null) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Glass Dim / Frost (${(settings.wallpaperDim * 100).toInt()}%)",
+                        text = "Wallpaper Dim (${(settings.wallpaperDim * 100).toInt()}%)",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -366,9 +370,9 @@ fun SettingsScreen(
                     val supportsGpuBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     Text(
                         text = if (supportsGpuBlur) {
-                            "Glass Blur (${settings.wallpaperBlurDp.toInt()} dp) · Live GPU blur active"
+                            "Wallpaper Blur (${settings.wallpaperBlurDp.toInt()} dp) · Live GPU blur"
                         } else {
-                            "Smooth frost veil active (Android 7–11 compatible)"
+                            "Neutral dim veil active (Android 7–11 compatible)"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -547,13 +551,49 @@ fun SettingsScreen(
             }
         }
 
-        // Optional Wake Word Service
+        // Privacy, Microphone Mute & Activation Controls
         item {
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 680.dp)
             ) {
+                Text("Privacy & Activation", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = if (settings.isMicMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                            contentDescription = null,
+                            tint = if (settings.isMicMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
+                        Column {
+                            Text("Microphone Mute", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (settings.isMicMuted) "Paused · Mic & wake word blocked" else "Active when you speak or enable wake word",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (settings.isMicMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = settings.isMicMuted,
+                        onCheckedChange = onToggleMicMute,
+                        modifier = Modifier.testTag("mic_mute_switch")
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -566,9 +606,9 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column {
-                            Text("\"Hey AIYARA\" Wake Word", style = MaterialTheme.typography.titleMedium)
+                            Text("\"Hey AIYARA\" Wake Word", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Optional microphone foreground service",
+                                "Persistent foreground microphone service",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -580,17 +620,36 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("wake_word_switch")
                     )
                 }
+
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "For Android privacy, an ongoing notification stays visible while active. Continuous listening increases battery usage.",
+                    text = "For Android privacy, an ongoing notification with Mute & Stop actions stays visible while active. Continuous listening increases battery usage.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(onClick = onOpenBatteryOptimization) {
-                    Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Battery Restrictions")
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenDefaultAssistantSettings,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("default_assistant_button")
+                    ) {
+                        Icon(Icons.Rounded.Assistant, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Default Assistant", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenBatteryOptimization,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Battery", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

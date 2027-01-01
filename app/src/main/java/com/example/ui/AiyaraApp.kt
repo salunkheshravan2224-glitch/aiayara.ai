@@ -253,7 +253,9 @@ fun AiyaraApp(
                             latestReply = latestReply,
                             statusBanner = statusBanner,
                             isLiveAiConnected = viewModel.isLiveAiConnected,
+                            isMicMuted = settings.isMicMuted,
                             onMicClick = handleMicClick,
+                            onToggleMicMute = { viewModel.setMicMuted(!settings.isMicMuted) },
                             onPickWallpaper = openWallpaperPicker,
                             onSubmitText = viewModel::submitUserInput,
                             onSpeakReply = { viewModel.speakMessage(it.text, it.languageCode) },
@@ -318,6 +320,8 @@ fun AiyaraApp(
                             onSetSpeechPitch = viewModel::setSpeechPitch,
                             onSetAutoSpeak = viewModel::setAutoSpeak,
                             onToggleWakeWord = handleWakeWordToggle,
+                            onToggleMicMute = viewModel::setMicMuted,
+                            onOpenDefaultAssistantSettings = viewModel::openDefaultAssistantSettings,
                             onSaveWeatherCity = viewModel::setWeatherCity,
                             onRequestMicPermission = {
                                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)

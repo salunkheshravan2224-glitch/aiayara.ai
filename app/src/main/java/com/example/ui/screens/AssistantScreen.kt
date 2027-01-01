@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
@@ -98,7 +99,9 @@ fun AssistantScreen(
     latestReply: ChatMessageEntity?,
     statusBanner: String?,
     isLiveAiConnected: Boolean,
+    isMicMuted: Boolean,
     onMicClick: () -> Unit,
+    onToggleMicMute: () -> Unit,
     onPickWallpaper: () -> Unit,
     onSubmitText: (String) -> Unit,
     onSpeakReply: (ChatMessageEntity) -> Unit,
@@ -160,6 +163,17 @@ fun AssistantScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    IconButton(
+                        onClick = onToggleMicMute,
+                        modifier = Modifier.testTag("assistant_mic_mute_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isMicMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                            contentDescription = stringResource(R.string.cd_mic_mute),
+                            tint = if (isMicMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                     IconButton(
                         onClick = onPickWallpaper,
                         modifier = Modifier.testTag("assistant_wallpaper_button")
@@ -336,9 +350,21 @@ fun AssistantScreen(
             } else {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Tap the glowing orb or mic to speak in Marathi, Hindi, or English.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = stringResource(R.string.assistant_greeting),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (isMicMuted) {
+                            "Microphone is muted for privacy. Tap the mic-off icon above to unmute."
+                        } else {
+                            "Tap the glowing orb or say \"Hey AIYARA\" in Marathi, Hindi, or English."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isMicMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -442,9 +468,10 @@ fun AssistantScreen(
                     .clip(CircleShape)
                     .background(
                         Brush.linearGradient(
-                            colors = when (orbState) {
-                                AssistantOrbState.LISTENING -> listOf(ext.orbMagenta, ext.orbViolet)
-                                AssistantOrbState.SPEAKING -> listOf(ext.orbViolet, ext.orbBlue)
+                            colors = when {
+                                isMicMuted -> listOf(Color(0xFF9F1239), Color(0xFFE11D48))
+                                orbState == AssistantOrbState.LISTENING -> listOf(ext.orbMagenta, ext.orbViolet)
+                                orbState == AssistantOrbState.SPEAKING -> listOf(ext.orbViolet, ext.orbBlue)
                                 else -> listOf(ext.orbCyan, ext.orbBlue, ext.orbViolet)
                             }
                         )
@@ -453,9 +480,10 @@ fun AssistantScreen(
                     .clickable(onClick = onMicClick)
             ) {
                 Icon(
-                    imageVector = when (orbState) {
-                        AssistantOrbState.LISTENING -> Icons.Rounded.GraphicEq
-                        AssistantOrbState.SPEAKING -> Icons.Rounded.Stop
+                    imageVector = when {
+                        isMicMuted -> Icons.Rounded.MicOff
+                        orbState == AssistantOrbState.LISTENING -> Icons.Rounded.GraphicEq
+                        orbState == AssistantOrbState.SPEAKING -> Icons.Rounded.Stop
                         else -> Icons.Rounded.Mic
                     },
                     contentDescription = stringResource(R.string.cd_mic_button),

@@ -22,6 +22,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class WakeWordService : Service() {
 
@@ -33,9 +36,32 @@ class WakeWordService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_TOGGLE_MUTE -> {
+                _isMuted.value = !_isMuted.value
+                if (_isMuted.value) {
+                    pauseRecognition()
+                } else if (isRunning) {
+                    startWakeListeningLoop()
+                }
+                startForegroundNotification()
+                return START_STICKY
+            }
+            ACTION_SET_MUTE -> {
+                val muted = intent.getBooleanExtra(EXTRA_MUTED, false)
+                _isMuted.value = muted
+                if (muted) {
+                    pauseRecognition()
+                } else if (isRunning) {
+                    startWakeListeningLoop()
+                }
+                startForegroundNotification()
+                return START_STICKY
+            }
         }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
@@ -48,9 +74,22 @@ class WakeWordService : Service() {
         startForegroundNotification()
         if (!isRunning) {
             isRunning = true
-            startWakeListeningLoop()
+            _isActive.value = true
+            if (!_isMuted.value) {
+                startWakeListeningLoop()
+            }
         }
         return START_STICKY
+    }
+
+    private fun pauseRecognition() {
+        handler.removeCallbacksAndMessages(null)
+        isRestartScheduled = false
+        try {
+            recognizer?.cancel()
+        } catch (_: Exception) {
+            // Ignore
+        }
     }
 
     private fun startForegroundNotification() {
@@ -86,12 +125,28 @@ class WakeWordService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val muteIntent = Intent(this, WakeWordService::class.java).apply {
+            action = ACTION_TOGGLE_MUTE
+        }
+        val mutePending = PendingIntent.getService(
+            this,
+            102,
+            muteIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val muted = _isMuted.value
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_aiyara)
-            .setContentTitle(getString(R.string.wake_service_title))
-            .setContentText(getString(R.string.wake_service_text))
+            .setContentTitle(
+                getString(if (muted) R.string.wake_service_muted_title else R.string.wake_service_title)
+            )
+            .setContentText(
+                getString(if (muted) R.string.wake_service_muted_text else R.string.wake_service_text)
+            )
             .setOngoing(true)
             .setContentIntent(openPending)
+            .addAction(0, getString(if (muted) R.string.wake_service_unmute else R.string.wake_service_mute), mutePending)
             .addAction(0, getString(R.string.wake_service_stop), stopPending)
             .build()
 
@@ -110,7 +165,7 @@ class WakeWordService : Service() {
 
     private fun startWakeListeningLoop() {
         handler.post {
-            if (!isRunning) return@post
+            if (!isRunning || _isMuted.value) return@post
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
                 stopSelf()
                 return@post
@@ -195,6 +250,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        _isActive.value = false
         handler.removeCallbacksAndMessages(null)
         try {
             recognizer?.destroy()
@@ -209,7 +265,16 @@ class WakeWordService : Service() {
         const val CHANNEL_ID = "aiyara_wake_word"
         const val NOTIFICATION_ID = 4201
         const val ACTION_STOP = "com.example.action.STOP_WAKE_WORD"
+        const val ACTION_TOGGLE_MUTE = "com.example.action.TOGGLE_MUTE_WAKE_WORD"
+        const val ACTION_SET_MUTE = "com.example.action.SET_MUTE_WAKE_WORD"
+        const val EXTRA_MUTED = "extra_muted"
         const val EXTRA_WAKE_TRIGGERED = "extra_wake_triggered"
+
+        private val _isMuted = MutableStateFlow(false)
+        val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
+
+        private val _isActive = MutableStateFlow(false)
+        val isActive: StateFlow<Boolean> = _isActive.asStateFlow()
 
         fun start(context: Context): Boolean {
             return try {
@@ -226,12 +291,28 @@ class WakeWordService : Service() {
             }
         }
 
+        fun setMuted(context: Context, muted: Boolean) {
+            _isMuted.value = muted
+            if (_isActive.value) {
+                try {
+                    val intent = Intent(context, WakeWordService::class.java).apply {
+                        action = ACTION_SET_MUTE
+                        putExtra(EXTRA_MUTED, muted)
+                    }
+                    context.startService(intent)
+                } catch (_: Exception) {
+                    // Ignore
+                }
+            }
+        }
+
         fun stop(context: Context) {
             try {
                 context.stopService(Intent(context, WakeWordService::class.java))
             } catch (_: Exception) {
                 // Ignore
             }
+            _isActive.value = false
         }
     }
 }
