@@ -123,6 +123,6 @@ data class ActionExecutionResult(
 )
 
 sealed interface AiResult {
-    data class PlaceholderReply(val text: String, val language: AssistantLanguage) : AiResult
+    data class LiveReply(val text: String, val language: AssistantLanguage) : AiResult
     data class Error(val message: String) : AiResult
 }

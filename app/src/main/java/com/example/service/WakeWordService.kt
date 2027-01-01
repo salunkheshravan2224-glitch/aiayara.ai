@@ -87,7 +87,7 @@ class WakeWordService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_aiyara)
             .setContentTitle(getString(R.string.wake_service_title))
             .setContentText(getString(R.string.wake_service_text))
             .setOngoing(true)

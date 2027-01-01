@@ -115,7 +115,7 @@ fun HistoryScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "${messages.size} saved locally on device",
+                        text = "${messages.size} saved & synced to cloud",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -5,42 +5,115 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.configureAppCheck
+import com.example.core.signOutUser
 import com.example.service.WakeWordService
 import com.example.ui.AiyaraApp
+import com.example.ui.screens.AuthScreen
 import com.example.ui.theme.AiyaraAiTheme
+import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.AiyaraViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: AiyaraViewModel by viewModels()
+    private var wakeTriggeredState = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Must run before setContent, ViewModels, or any Firebase operation so debug App Check token is stored.
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
 
         if (intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false) == true) {
-            viewModel.startListeningFromWakeWord()
+            wakeTriggeredState.value = true
         }
 
         setContent {
-            val settings by viewModel.settings.collectAsStateWithLifecycle()
-            val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+            val wakeTriggered by wakeTriggeredState
+            var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
-            LaunchedEffect(snapshot.windowBrightness) {
-                val b = snapshot.windowBrightness
-                if (b >= 0.05f) {
-                    val attrs = window.attributes
-                    attrs.screenBrightness = b
-                    window.attributes = attrs
+            DisposableEffect(Unit) {
+                val listener = FirebaseAuth.AuthStateListener { auth ->
+                    currentUser = auth.currentUser
+                }
+                Firebase.auth.addAuthStateListener(listener)
+                onDispose {
+                    Firebase.auth.removeAuthStateListener(listener)
                 }
             }
 
-            AiyaraAiTheme(themeMode = settings.themeMode) {
-                AiyaraApp(viewModel = viewModel)
+            if (currentUser == null) {
+                AiyaraAiTheme(themeMode = ThemeMode.DARK) {
+                    AuthScreen(
+                        onAuthSuccess = {
+                            currentUser = Firebase.auth.currentUser
+                        }
+                    )
+                }
+            } else {
+                val user = currentUser!!
+                val uid = user.uid
+                key(uid) {
+                    val context = LocalContext.current
+                    val scope = rememberCoroutineScope()
+                    val credentialManager = remember(context) { CredentialManager.create(context) }
+                    val vm: AiyaraViewModel = viewModel(
+                        key = uid,
+                        factory = ViewModelProvider.AndroidViewModelFactory.getInstance(application)
+                    )
+                    val settings by vm.settings.collectAsStateWithLifecycle()
+                    val snapshot by vm.snapshot.collectAsStateWithLifecycle()
+
+                    LaunchedEffect(wakeTriggered) {
+                        if (wakeTriggered) {
+                            wakeTriggeredState.value = false
+                            vm.startListeningFromWakeWord()
+                        }
+                    }
+
+                    LaunchedEffect(snapshot.windowBrightness) {
+                        val b = snapshot.windowBrightness
+                        if (b >= 0.05f) {
+                            val attrs = window.attributes
+                            attrs.screenBrightness = b
+                            window.attributes = attrs
+                        }
+                    }
+
+                    AiyaraAiTheme(themeMode = settings.themeMode) {
+                        AiyaraApp(
+                            viewModel = vm,
+                            userDisplayName = user.displayName.orEmpty().ifBlank { user.email.orEmpty().ifBlank { "Google User" } },
+                            userEmail = user.email.orEmpty(),
+                            onSignOut = {
+                                vm.stopCloudSyncBeforeSignOut()
+                                signOutUser(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = {
+                                        currentUser = null
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -49,12 +122,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false)) {
-            viewModel.startListeningFromWakeWord()
+            wakeTriggeredState.value = true
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        viewModel.refreshDeviceSnapshot()
     }
 }

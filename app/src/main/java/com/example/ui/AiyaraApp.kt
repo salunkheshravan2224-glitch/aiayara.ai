@@ -84,7 +84,12 @@ enum class AiyaraTab(
 }
 
 @Composable
-fun AiyaraApp(viewModel: AiyaraViewModel) {
+fun AiyaraApp(
+    viewModel: AiyaraViewModel,
+    userDisplayName: String = "",
+    userEmail: String = "",
+    onSignOut: () -> Unit = {}
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val orbState by viewModel.orbState.collectAsStateWithLifecycle()
     val audioLevel by viewModel.audioLevel.collectAsStateWithLifecycle()
@@ -99,6 +104,7 @@ fun AiyaraApp(viewModel: AiyaraViewModel) {
     val availableVoices by viewModel.availableVoices.collectAsStateWithLifecycle()
     val pendingAction by viewModel.pendingAction.collectAsStateWithLifecycle()
     val wallpaperBitmap by viewModel.wallpaperBitmap.collectAsStateWithLifecycle()
+    val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(AiyaraTab.ASSISTANT) }
     var pendingMicAction by rememberSaveable { mutableStateOf(false) }
@@ -242,6 +248,11 @@ fun AiyaraApp(viewModel: AiyaraViewModel) {
                             wallpaperBitmap = wallpaperBitmap,
                             availableVoices = availableVoices,
                             permissions = permissionsSummary,
+                            isLiveAiConnected = viewModel.isLiveAiConnected,
+                            userDisplayName = userDisplayName,
+                            userEmail = userEmail,
+                            cloudSyncStatus = cloudSyncStatus,
+                            onSignOut = onSignOut,
                             onSelectTheme = viewModel::setThemeMode,
                             onPickWallpaper = openWallpaperPicker,
                             onResetWallpaper = viewModel::clearWallpaper,

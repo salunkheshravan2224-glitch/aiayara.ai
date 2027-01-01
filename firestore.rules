@@ -1,0 +1,129 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLanguageCode(code) {
+      return code is string && code in ['auto', 'en', 'hi', 'mr'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+        isValidLanguageCode(data.languageCode) &&
+        data.weatherCity is string && data.weatherCity.size() >= 1 && data.weatherCity.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId == userId &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 8000 &&
+        data.fromUser is bool &&
+        isValidLanguageCode(data.languageCode) &&
+        (!('actionTag' in data) || (data.actionTag is string && data.actionTag.size() <= 80)) &&
+        (!('actionSucceeded' in data) || data.actionSucceeded is bool) &&
+        data.aiPlaceholder is bool &&
+        data.timestampMillis is int && data.timestampMillis > 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidReminder(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.triggerAtMillis is int && data.triggerAtMillis > 0 &&
+        data.completed is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'languageCode', 'weatherCity', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'languageCode', 'weatherCity', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'languageCode', 'weatherCity', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll(['userId', 'text', 'fromUser', 'languageCode', 'aiPlaceholder', 'timestampMillis', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'text', 'fromUser', 'languageCode', 'actionTag', 'actionSucceeded', 'aiPlaceholder', 'timestampMillis', 'createdAt', 'updatedAt']) &&
+          isValidChatMessage(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(messageId) &&
+          isValidChatMessage(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['text', 'actionTag', 'actionSucceeded', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reminderId) &&
+          incoming().keys().hasAll(['userId', 'title', 'triggerAtMillis', 'completed', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'triggerAtMillis', 'completed', 'createdAt', 'updatedAt']) &&
+          isValidReminder(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reminderId) &&
+          isValidReminder(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'triggerAtMillis', 'completed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(reminderId);
+      }
+    }
+  }
+}

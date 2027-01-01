@@ -12,7 +12,7 @@ import com.example.core.LanguageDetector
 import com.example.core.SpeechManager
 import com.example.core.WallpaperStorage
 import com.example.data.ai.AiRepository
-import com.example.data.ai.LocalPlaceholderAiRepository
+import com.example.data.ai.FirebaseGeminiAiRepository
 import com.example.data.local.AiyaraDatabase
 import com.example.data.local.ConversationRepository
 import com.example.data.local.SettingsRepository
@@ -28,16 +28,24 @@ import com.example.data.model.PendingSensitiveAction
 import com.example.data.model.ReminderEntity
 import com.example.data.model.VoiceOption
 import com.example.data.model.WeatherInfo
+import com.example.data.remote.FirestoreSyncRepository
 import com.example.data.remote.WeatherRepository
 import com.example.service.ReminderReceiver
 import com.example.service.WakeWordService
 import com.example.ui.theme.ThemeMode
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,8 +72,13 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
     private val conversationRepo = ConversationRepository(db.chatMessageDao(), db.reminderDao())
     private val settingsRepo = SettingsRepository(context)
     private val weatherRepo = WeatherRepository()
-    private val aiRepo: AiRepository = LocalPlaceholderAiRepository()
+    private val aiRepo: AiRepository = FirebaseGeminiAiRepository()
+    private val cloudSync = FirestoreSyncRepository(context)
     val deviceControl = DeviceControlManager(context)
+    private var cloudSyncJobs: List<Job> = emptyList()
+    private val cloudDocIdByLocalKey = mutableMapOf<String, String>()
+    private val _cloudSyncStatus = MutableStateFlow("Cloud Sync Ready")
+    val cloudSyncStatus: StateFlow<String> = _cloudSyncStatus.asStateFlow()
 
     val speechManager = SpeechManager(
         context = context,
@@ -88,10 +101,10 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     val messages: StateFlow<List<ChatMessageEntity>> = conversationRepo.messages
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val reminders: StateFlow<List<ReminderEntity>> = conversationRepo.reminders
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val availableVoices: StateFlow<List<VoiceOption>> = speechManager.availableVoices
     val audioLevel: StateFlow<Float> = speechManager.audioLevel
@@ -135,6 +148,7 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         refreshDeviceSnapshot()
+        startCloudSyncIfAuthenticated()
         viewModelScope.launch {
             var loadedPath = ""
             settingsRepo.settingsFlow.collect { s ->
@@ -151,6 +165,124 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    private fun startCloudSyncIfAuthenticated() {
+        val user = Firebase.auth.currentUser
+        val uid = user?.uid
+        if (uid.isNullOrBlank()) {
+            _cloudSyncStatus.value = "Sign in required for cloud sync"
+            return
+        }
+        stopCloudSyncBeforeSignOut()
+        _cloudSyncStatus.value = "Syncing with Cloud Firestore..."
+
+        val profileBootstrapJob = viewModelScope.launch {
+            val s = settingsRepo.settingsFlow.first()
+            cloudSync.upsertUserProfile(
+                displayName = user.displayName.orEmpty(),
+                languageCode = s.selectedLanguage.code,
+                weatherCity = s.weatherCity
+            ).onFailure { e ->
+                _cloudSyncStatus.value = "Sync warning: ${e.localizedMessage ?: "profile unavailable"}"
+            }
+        }
+
+        val profileJob = viewModelScope.launch {
+            cloudSync.observeProfile()
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    _cloudSyncStatus.value = "Profile sync error: ${(fsError ?: error).message ?: "unavailable"}"
+                }
+                .collect { profile ->
+                    if (profile != null) {
+                        val cloudLang = AssistantLanguage.fromCode(profile.languageCode)
+                        val current = settings.value
+                        if (profile.weatherCity.isNotBlank() && profile.weatherCity != current.weatherCity) {
+                            settingsRepo.setWeatherCity(profile.weatherCity)
+                        }
+                        if (cloudLang != current.selectedLanguage) {
+                            settingsRepo.setLanguage(cloudLang)
+                        }
+                        _cloudSyncStatus.value = "Synced to Cloud Firestore"
+                    }
+                }
+        }
+
+        val messagesJob = viewModelScope.launch {
+            cloudSync.observeMessages()
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    _cloudSyncStatus.value = "Message sync error: ${(fsError ?: error).message ?: "unavailable"}"
+                }
+                .collect { remoteMessages ->
+                    val existing = conversationRepo.messages.first()
+                    val existingKeys = existing.map { "${it.timestamp}|${it.isFromUser}|${it.text}" }.toMutableSet()
+                    remoteMessages.forEach { remote ->
+                        val key = "${remote.timestampMillis}|${remote.fromUser}|${remote.text}"
+                        if (remote.id.isNotBlank()) {
+                            cloudDocIdByLocalKey[key] = remote.id
+                        }
+                        if (key !in existingKeys) {
+                            existingKeys.add(key)
+                            conversationRepo.addMessage(
+                                ChatMessageEntity(
+                                    text = remote.text,
+                                    isFromUser = remote.fromUser,
+                                    languageCode = remote.languageCode,
+                                    actionTag = remote.actionTag,
+                                    actionSucceeded = remote.actionSucceeded,
+                                    isAiPlaceholder = remote.aiPlaceholder,
+                                    timestamp = remote.timestampMillis
+                                )
+                            )
+                        }
+                    }
+                    _cloudSyncStatus.value = "Synced to Cloud Firestore"
+                }
+        }
+
+        val remindersJob = viewModelScope.launch {
+            cloudSync.observeReminders()
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    _cloudSyncStatus.value = "Reminder sync error: ${(fsError ?: error).message ?: "unavailable"}"
+                }
+                .collect { remoteReminders ->
+                    val existingKeys = conversationRepo.reminders.first()
+                        .map { "${it.title}|${it.triggerAtMillis}" }
+                        .toMutableSet()
+                    remoteReminders.forEach { remote ->
+                        val key = "${remote.title}|${remote.triggerAtMillis}"
+                        if (key !in existingKeys) {
+                            existingKeys.add(key)
+                            conversationRepo.addReminder(
+                                ReminderEntity(
+                                    title = remote.title,
+                                    triggerAtMillis = remote.triggerAtMillis,
+                                    isCompleted = remote.completed
+                                )
+                            )
+                        }
+                    }
+                }
+        }
+
+        cloudSyncJobs = listOf(profileBootstrapJob, profileJob, messagesJob, remindersJob)
+    }
+
+    fun stopCloudSyncBeforeSignOut() {
+        cloudSyncJobs.forEach { it.cancel() }
+        cloudSyncJobs = emptyList()
     }
 
     fun clearStatusBanner() {
@@ -209,13 +341,18 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             _isThinking.value = true
-            conversationRepo.addMessage(
-                ChatMessageEntity(
-                    text = text,
-                    isFromUser = true,
-                    languageCode = detected.code
-                )
+            val userMsg = ChatMessageEntity(
+                text = text,
+                isFromUser = true,
+                languageCode = detected.code
             )
+            val userLocalId = conversationRepo.addMessage(userMsg)
+            cloudDocIdByLocalKey["${userMsg.timestamp}|${userMsg.isFromUser}|${userMsg.text}"] = "msg_${userMsg.timestamp}_${userLocalId}"
+            viewModelScope.launch {
+                cloudSync.saveMessage(userLocalId, userMsg).onFailure {
+                    _cloudSyncStatus.value = "Sync pending (will retry online)"
+                }
+            }
 
             try {
                 val handled = intentParser.tryHandleCommand(
@@ -249,30 +386,60 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                         isAiPlaceholder = false
                     )
                 } else {
-                    when (val aiResult = aiRepo.ask(text, detected)) {
-                        is AiResult.PlaceholderReply -> ChatMessageEntity(
+                    var streamedFirstChunk = false
+                    when (
+                        val aiResult = aiRepo.ask(
+                            prompt = text,
+                            detectedLanguage = detected,
+                            onPartial = { partial ->
+                                if (!streamedFirstChunk) {
+                                    streamedFirstChunk = true
+                                    _isThinking.value = false
+                                }
+                                _latestReply.value = ChatMessageEntity(
+                                    text = partial,
+                                    isFromUser = false,
+                                    languageCode = detected.code,
+                                    actionTag = "Gemini AI",
+                                    actionSucceeded = true,
+                                    isAiPlaceholder = false
+                                )
+                            }
+                        )
+                    ) {
+                        is AiResult.LiveReply -> ChatMessageEntity(
                             text = aiResult.text,
                             isFromUser = false,
                             languageCode = aiResult.language.code,
-                            actionTag = "Sample AI",
+                            actionTag = "Gemini AI",
                             actionSucceeded = true,
-                            isAiPlaceholder = true
+                            isAiPlaceholder = false
                         )
-                        is AiResult.Error -> ChatMessageEntity(
-                            text = aiResult.message,
-                            isFromUser = false,
-                            languageCode = detected.code,
-                            actionTag = "AI Error",
-                            actionSucceeded = false
-                        )
+                        is AiResult.Error -> {
+                            _statusBanner.value = aiResult.message
+                            ChatMessageEntity(
+                                text = aiResult.message,
+                                isFromUser = false,
+                                languageCode = detected.code,
+                                actionTag = "AI Error",
+                                actionSucceeded = false,
+                                isAiPlaceholder = false
+                            )
+                        }
                     }
                 }
 
-                conversationRepo.addMessage(replyEntity)
+                val replyLocalId = conversationRepo.addMessage(replyEntity)
+                cloudDocIdByLocalKey["${replyEntity.timestamp}|${replyEntity.isFromUser}|${replyEntity.text}"] = "msg_${replyEntity.timestamp}_${replyLocalId}"
+                viewModelScope.launch {
+                    cloudSync.saveMessage(replyLocalId, replyEntity).onFailure {
+                        _cloudSyncStatus.value = "Sync pending (will retry online)"
+                    }
+                }
                 _latestReply.value = replyEntity
                 refreshDeviceTelemetryOnly()
 
-                if (s.autoSpeakReplies) {
+                if (s.autoSpeakReplies && replyEntity.actionSucceeded != false) {
                     speechManager.speak(
                         text = replyEntity.text,
                         language = detected,
@@ -281,6 +448,8 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                         speechPitch = s.speechPitch
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _statusBanner.value = "Action failed: ${e.localizedMessage ?: "unexpected error"}"
             } finally {
@@ -435,10 +604,12 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
 
     suspend fun createReminder(title: String, triggerAtMillis: Long): Boolean {
         return try {
-            val id = conversationRepo.addReminder(
-                ReminderEntity(title = title.trim().ifBlank { "Reminder" }, triggerAtMillis = triggerAtMillis)
-            )
+            val entity = ReminderEntity(title = title.trim().ifBlank { "Reminder" }, triggerAtMillis = triggerAtMillis)
+            val id = conversationRepo.addReminder(entity)
             ReminderReceiver.schedule(context, id, title, triggerAtMillis)
+            viewModelScope.launch {
+                cloudSync.saveReminder(id, entity)
+            }
             true
         } catch (_: Exception) {
             false
@@ -454,7 +625,9 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleReminder(reminder: ReminderEntity) {
         viewModelScope.launch {
-            conversationRepo.setReminderCompleted(reminder.id, !reminder.isCompleted)
+            val next = !reminder.isCompleted
+            conversationRepo.setReminderCompleted(reminder.id, next)
+            cloudSync.updateReminderCompleted(reminder.id, next)
         }
     }
 
@@ -462,16 +635,28 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             ReminderReceiver.cancel(context, reminder.id)
             conversationRepo.deleteReminder(reminder.id)
+            cloudSync.deleteReminder(reminder.id)
         }
     }
 
     fun deleteMessage(id: Long) {
-        viewModelScope.launch { conversationRepo.deleteMessage(id) }
+        viewModelScope.launch {
+            val target = messages.value.firstOrNull { it.id == id }
+            conversationRepo.deleteMessage(id)
+            if (target != null) {
+                val key = "${target.timestamp}|${target.isFromUser}|${target.text}"
+                val docId = cloudDocIdByLocalKey[key] ?: "msg_${target.timestamp}_$id"
+                cloudSync.deleteMessageByDocId(docId)
+            }
+        }
     }
 
     fun clearHistory() {
         viewModelScope.launch {
+            aiRepo.clearHistory()
             conversationRepo.clearMessages()
+            cloudDocIdByLocalKey.clear()
+            cloudSync.clearAllMessages()
             _latestReply.value = null
             _statusBanner.value = "Chat history cleared."
         }
@@ -482,7 +667,17 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setLanguage(language: AssistantLanguage) {
-        viewModelScope.launch { settingsRepo.setLanguage(language) }
+        viewModelScope.launch {
+            settingsRepo.setLanguage(language)
+            val user = Firebase.auth.currentUser
+            if (user != null) {
+                cloudSync.upsertUserProfile(
+                    displayName = user.displayName.orEmpty(),
+                    languageCode = language.code,
+                    weatherCity = settings.value.weatherCity
+                )
+            }
+        }
     }
 
     fun setVoiceName(name: String) {
@@ -505,6 +700,14 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             settingsRepo.setWeatherCity(city)
             refreshWeather(city)
+            val user = Firebase.auth.currentUser
+            if (user != null) {
+                cloudSync.upsertUserProfile(
+                    displayName = user.displayName.orEmpty(),
+                    languageCode = settings.value.selectedLanguage.code,
+                    weatherCity = city
+                )
+            }
         }
     }
 
@@ -565,6 +768,7 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        stopCloudSyncBeforeSignOut()
         super.onCleared()
         speechManager.release()
         deviceControl.release()

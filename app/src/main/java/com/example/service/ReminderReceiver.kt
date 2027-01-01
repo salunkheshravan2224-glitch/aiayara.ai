@@ -35,7 +35,7 @@ class ReminderReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_aiyara)
             .setContentTitle("AIYARA Reminder")
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

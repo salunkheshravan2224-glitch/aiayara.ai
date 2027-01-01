@@ -29,52 +29,60 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Accept Android SDK licenses
+      - name: Verify Android SDK & accept licenses
         shell: bash
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using Android SDK at: ${SDK_DIR}"
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
-          SDKMANAGER="$(find "${SDK_DIR}/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1)"
+          mkdir -p "${SDK_DIR}/licenses"
+          SDKMANAGER="$(find "${SDK_DIR}/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1 || true)"
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            echo "Android SDK licenses accepted via $SDKMANAGER"
           else
-            echo "sdkmanager not found under ${SDK_DIR}/cmdline-tools; continuing with preinstalled SDK."
+            echo "No sdkmanager found; using preinstalled SDK licenses."
           fi
 
-      - name: Set up Gradle 9.3.1
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
 
-      - name: Prepare signing keystore for CI build
+      - name: Prepare & verify signing keystore
         shell: bash
         run: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
+              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
             fi
           fi
+          if [ ! -f debug.keystore ] || ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+            echo "Generating ephemeral CI debug keystore..."
+            rm -f debug.keystore
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          ls -lh debug.keystore
 
       - name: Build Android APK
         shell: bash
         run: |
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
           else
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
           fi
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Resolve release tag and rename APK
         id: meta
@@ -92,6 +100,7 @@ jobs:
           mkdir -p release_assets
           cp app/build/outputs/apk/debug/app-debug.apk "release_assets/AIYARA-AI-${TAG}.apk"
           echo "apk_path=release_assets/AIYARA-AI-${TAG}.apk" >> "$GITHUB_OUTPUT"
+          ls -lh "release_assets/AIYARA-AI-${TAG}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -101,6 +110,8 @@ jobs:
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: "AIYARA AI ${{ steps.meta.outputs.tag }}"
