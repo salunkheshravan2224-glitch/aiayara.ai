@@ -1,0 +1,620 @@
+package com.example.ui.screens
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.model.AppSettings
+import com.example.data.model.AssistantLanguage
+import com.example.data.model.VoiceOption
+import com.example.ui.components.AiPlaceholderNoticeBanner
+import com.example.ui.components.GlassCard
+import com.example.ui.components.liquidGlassSurface
+import com.example.ui.theme.AiyaraTheme
+import com.example.ui.theme.ThemeMode
+
+data class PermissionStatusSummary(
+    val micGranted: Boolean,
+    val notificationsGranted: Boolean,
+    val callGranted: Boolean,
+    val smsGranted: Boolean,
+    val locationGranted: Boolean,
+    val usageAccessGranted: Boolean
+)
+
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    wallpaperBitmap: Bitmap?,
+    availableVoices: List<VoiceOption>,
+    permissions: PermissionStatusSummary,
+    onSelectTheme: (ThemeMode) -> Unit,
+    onPickWallpaper: () -> Unit,
+    onResetWallpaper: () -> Unit,
+    onSetWallpaperDim: (Float) -> Unit,
+    onSetWallpaperBlur: (Float) -> Unit,
+    onSelectLanguage: (AssistantLanguage) -> Unit,
+    onSelectVoice: (String) -> Unit,
+    onPreviewVoice: (String) -> Unit,
+    onSetSpeechRate: (Float) -> Unit,
+    onSetSpeechPitch: (Float) -> Unit,
+    onSetAutoSpeak: (Boolean) -> Unit,
+    onToggleWakeWord: (Boolean) -> Unit,
+    onSaveWeatherCity: (String) -> Unit,
+    onRequestMicPermission: () -> Unit,
+    onOpenBatteryOptimization: () -> Unit,
+    onOpenUsageAccess: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ext = AiyaraTheme.extended
+    var cityInput by rememberSaveable(settings.weatherCity) { mutableStateOf(settings.weatherCity) }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)
+    ) {
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Voice, languages, theme & privacy",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // Theme Mode Selection
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Appearance", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        val selected = settings.themeMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .liquidGlassSurface(cornerRadius = 18.dp, isHighlighted = selected)
+                                .testTag("theme_option_${mode.name.lowercase()}")
+                                .clickable { onSelectTheme(mode) }
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Liquid Glass Wallpaper
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Wallpaper, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Liquid Glass Wallpaper", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Set any photo behind the translucent liquid glass panels using Android's private Photo Picker.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val previewShape = RoundedCornerShape(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(width = 64.dp, height = 84.dp)
+                            .clip(previewShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(ext.orbCyan, ext.orbBlue, ext.orbViolet)
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (wallpaperBitmap != null) {
+                            val previewBmp = remember(wallpaperBitmap) { wallpaperBitmap.asImageBitmap() }
+                            Image(
+                                bitmap = previewBmp,
+                                contentDescription = "Selected wallpaper preview",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = "Aurora",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = androidx.compose.ui.graphics.Color.White
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onPickWallpaper,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("choose_wallpaper_button")
+                        ) {
+                            Icon(Icons.Rounded.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (wallpaperBitmap == null) "Choose Wallpaper" else "Change Wallpaper")
+                        }
+                        if (wallpaperBitmap != null) {
+                            OutlinedButton(
+                                onClick = onResetWallpaper,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("reset_wallpaper_button")
+                            ) {
+                                Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Reset Default")
+                            }
+                        }
+                    }
+                }
+
+                if (wallpaperBitmap != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Glass Dim / Frost (${(settings.wallpaperDim * 100).toInt()}%)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = settings.wallpaperDim,
+                        onValueChange = onSetWallpaperDim,
+                        valueRange = 0f..0.78f,
+                        modifier = Modifier.testTag("wallpaper_dim_slider")
+                    )
+
+                    Text(
+                        text = "Glass Blur (${settings.wallpaperBlurDp.toInt()} dp) · Live blur on Android 12+",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = settings.wallpaperBlurDp,
+                        onValueChange = onSetWallpaperBlur,
+                        valueRange = 0f..28f,
+                        modifier = Modifier.testTag("wallpaper_blur_slider")
+                    )
+                }
+            }
+        }
+
+        // Language Selection
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Language", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                AssistantLanguage.entries.forEach { lang ->
+                    val selected = settings.selectedLanguage == lang
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelectLanguage(lang) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(lang.displayName, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                lang.nativeLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (selected) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Female Voice & TTS Tuning
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Text("Female Assistant Voice", style = MaterialTheme.typography.titleMedium)
+                    }
+                    OutlinedButton(onClick = { onPreviewVoice(settings.selectedVoiceName) }) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Test")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Auto-speak replies", style = MaterialTheme.typography.bodyMedium)
+                    Switch(
+                        checked = settings.autoSpeakReplies,
+                        onCheckedChange = onSetAutoSpeak,
+                        modifier = Modifier.testTag("auto_speak_switch")
+                    )
+                }
+
+                Text(
+                    text = "Speech Rate (${String.format("%.2f", settings.speechRate)}x)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Slider(
+                    value = settings.speechRate,
+                    onValueChange = onSetSpeechRate,
+                    valueRange = 0.65f..1.45f
+                )
+
+                Text(
+                    text = "Voice Pitch (${String.format("%.2f", settings.speechPitch)}) — higher sounds brighter",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Slider(
+                    value = settings.speechPitch,
+                    onValueChange = onSetSpeechPitch,
+                    valueRange = 0.8f..1.35f
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                Text(
+                    text = "Installed Voices (${availableVoices.size})",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                if (availableVoices.isEmpty()) {
+                    Text(
+                        text = "Using system default TextToSpeech voice. Install Hindi/Marathi voice data in Android Speech Settings if needed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                } else {
+                    availableVoices.take(8).forEach { voice ->
+                        val selected = settings.selectedVoiceName == voice.name
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectVoice(voice.name) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = voice.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${voice.localeTag} · ${if (voice.isOffline) "Offline" else "Online"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = { onPreviewVoice(voice.name) }) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Preview voice", modifier = Modifier.size(20.dp))
+                            }
+                            if (selected) {
+                                Icon(
+                                    Icons.Rounded.CheckCircle,
+                                    contentDescription = "Selected voice",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Optional Wake Word Service
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column {
+                            Text("\"Hey AIYARA\" Wake Word", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Optional microphone foreground service",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = settings.wakeWordEnabled,
+                        onCheckedChange = onToggleWakeWord,
+                        modifier = Modifier.testTag("wake_word_switch")
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "For Android privacy, an ongoing notification stays visible while active. Continuous listening increases battery usage.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(onClick = onOpenBatteryOptimization) {
+                    Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Battery Restrictions")
+                }
+            }
+        }
+
+        // Weather City
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Text("Default Weather City", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = cityInput,
+                        onValueChange = { cityInput = it },
+                        placeholder = { Text("e.g., Pune, Mumbai, Delhi") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = { onSaveWeatherCity(cityInput) },
+                        modifier = Modifier.testTag("save_weather_city_button")
+                    ) {
+                        Text("Save")
+                    }
+                }
+            }
+        }
+
+        // Permissions Overview
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Permissions & Privacy", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                PermissionRow("Microphone (Voice)", permissions.micGranted, onGrant = onRequestMicPermission)
+                PermissionRow("Notifications", permissions.notificationsGranted)
+                PermissionRow("Phone Calls (optional)", permissions.callGranted)
+                PermissionRow("SMS (optional)", permissions.smsGranted)
+                PermissionRow("Coarse Location (Weather)", permissions.locationGranted)
+                PermissionRow("App Usage Access", permissions.usageAccessGranted, onGrant = onOpenUsageAccess)
+            }
+        }
+
+        // About AIYARA AI
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.aiyara_user_icon),
+                        contentDescription = "AIYARA AI emblem",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    )
+                    Column {
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            stringResource(R.string.app_tagline),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                AiPlaceholderNoticeBanner()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    label: String,
+    granted: Boolean,
+    onGrant: (() -> Unit)? = null
+) {
+    val ext = AiyaraTheme.extended
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (!granted && onGrant != null) {
+            OutlinedButton(onClick = onGrant) {
+                Text("Allow")
+            }
+        } else {
+            Text(
+                text = if (granted) "Granted" else "Ask when used",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (granted) ext.success else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

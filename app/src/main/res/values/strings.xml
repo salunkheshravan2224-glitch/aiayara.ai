@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">AIYARA AI</string>
+    <string name="app_tagline">Your Voice. Your World. Your AI.</string>
+    <string name="wake_service_channel_name">Wake Word Listener</string>
+    <string name="wake_service_channel_desc">Keeps AIYARA listening for Hey AIYARA while enabled</string>
+    <string name="wake_service_title">AIYARA AI is listening</string>
+    <string name="wake_service_text">Say \"Hey AIYARA\" to wake your assistant. Tap to open.</string>
+    <string name="wake_service_stop">Stop</string>
+    <string name="reminder_channel_name">Reminders</string>
+    <string name="reminder_channel_desc">Alerts for reminders created with AIYARA AI</string>
+    <string name="ai_placeholder_notice">AI chat requires Firebase AI Logic (declined during setup). Currently showing labeled sample AI replies. Voice, phone controls, calculator, alarms, battery &amp; live weather work natively.</string>
+    <string name="cd_voice_orb">AIYARA animated voice orb. Tap to speak.</string>
+    <string name="cd_mic_button">Start or stop listening</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_stop_speaking">Stop speaking</string>
+    <string name="cd_back">Navigate back</string>
+</resources>

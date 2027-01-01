@@ -1,0 +1,6 @@
+{
+  "name": "AIYARA AI",
+  "description": "Your Voice. Your World. Your AI. A multilingual Siri-inspired Android AI voice assistant supporting Marathi, Hindi, and English with Gemini AI and native phone controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
