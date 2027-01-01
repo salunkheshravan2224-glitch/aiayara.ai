@@ -356,8 +356,13 @@ fun SettingsScreen(
                 if (wallpaperBitmap != null) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Wallpaper Dim (${(settings.wallpaperDim * 100).toInt()}%)",
+                        text = "Wallpaper Dim & Glass Frost (${(settings.wallpaperDim * 100).toInt()}%)",
                         style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Lower for a crystal-clear photo, raise for stronger card contrast.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Slider(

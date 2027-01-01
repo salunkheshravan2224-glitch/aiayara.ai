@@ -102,7 +102,8 @@ data class AiyaraExtendedColors(
     val glassActivePill: Color,
     val glassSheen: Color,
     val success: Color,
-    val warning: Color
+    val warning: Color,
+    val isCustomWallpaper: Boolean = false
 )
 
 private val DarkExtendedColors = AiyaraExtendedColors(

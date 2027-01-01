@@ -49,7 +49,7 @@ class SettingsRepository(private val context: Context) {
             isMicMuted = prefs[Keys.MIC_MUTED] ?: false,
             weatherCity = prefs[Keys.WEATHER_CITY]?.takeIf { it.isNotBlank() } ?: "Pune",
             wallpaperPath = prefs[Keys.WALLPAPER_PATH] ?: "",
-            wallpaperDim = (prefs[Keys.WALLPAPER_DIM] ?: 0.12f).coerceIn(0f, 0.80f),
+            wallpaperDim = (prefs[Keys.WALLPAPER_DIM] ?: 0.06f).coerceIn(0f, 0.80f),
             wallpaperBlurDp = (prefs[Keys.WALLPAPER_BLUR_DP] ?: 0f).coerceIn(0f, 28f)
         )
     }

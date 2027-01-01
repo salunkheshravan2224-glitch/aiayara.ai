@@ -412,17 +412,27 @@ private fun LiquidBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 520.dp)
-                .shadow(
-                    elevation = 18.dp,
-                    shape = pillShape,
-                    ambientColor = ext.orbCyan.copy(alpha = 0.25f),
-                    spotColor = ext.orbViolet.copy(alpha = 0.28f)
+                .then(
+                    if (ext.isCustomWallpaper) {
+                        Modifier
+                    } else {
+                        Modifier.shadow(
+                            elevation = 18.dp,
+                            shape = pillShape,
+                            ambientColor = ext.orbCyan.copy(alpha = 0.25f),
+                            spotColor = ext.orbViolet.copy(alpha = 0.28f)
+                        )
+                    }
                 )
                 .clip(pillShape)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            ext.glassSurfaceHighlight.copy(alpha = if (ext.isDark) 0.55f else 0.92f),
+                            if (ext.isCustomWallpaper) {
+                                ext.glassSurfaceHighlight
+                            } else {
+                                ext.glassSurfaceHighlight.copy(alpha = if (ext.isDark) 0.55f else 0.92f)
+                            },
                             ext.glassNavFill
                         )
                     )
@@ -510,7 +520,13 @@ private fun LiquidNavigationRail(
         modifier = Modifier
             .fillMaxHeight()
             .width(84.dp)
-            .shadow(16.dp, railShape, ambientColor = ext.orbCyan.copy(alpha = 0.22f))
+            .then(
+                if (ext.isCustomWallpaper) {
+                    Modifier
+                } else {
+                    Modifier.shadow(16.dp, railShape, ambientColor = ext.orbCyan.copy(alpha = 0.22f))
+                }
+            )
             .clip(railShape)
             .background(
                 Brush.verticalGradient(

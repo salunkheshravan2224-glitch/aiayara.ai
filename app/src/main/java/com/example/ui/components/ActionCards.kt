@@ -93,29 +93,31 @@ fun AmbientAiyaraBackground(
         } else {
             Color.White.copy(alpha = effectiveDim)
         }
-        // Switch translucent cards and nav bars to neutral frosted glass over custom wallpapers
-        val wallpaperExtendedColors = remember(ext) {
+        // Crystal-clear neutral liquid glass that scales smoothly with Wallpaper Dim
+        val wallpaperExtendedColors = remember(ext, effectiveDim) {
             if (ext.isDark) {
                 ext.copy(
-                    glassSurface = Color(0x66000000),
-                    glassSurfaceHighlight = Color(0x38202020),
-                    glassBorder = Color(0x44FFFFFF),
-                    glassRimTop = Color(0x66FFFFFF),
-                    glassRimBottom = Color(0x22FFFFFF),
-                    glassNavFill = Color(0x99101010),
-                    glassActivePill = Color(0x44FFFFFF),
-                    glassSheen = Color(0x18FFFFFF)
+                    isCustomWallpaper = true,
+                    glassSurface = Color.Black.copy(alpha = (0.14f + effectiveDim * 0.55f).coerceIn(0.14f, 0.65f)),
+                    glassSurfaceHighlight = Color.White.copy(alpha = 0.08f),
+                    glassBorder = Color.White.copy(alpha = 0.30f),
+                    glassRimTop = Color.White.copy(alpha = 0.58f),
+                    glassRimBottom = Color.White.copy(alpha = 0.14f),
+                    glassNavFill = Color.Black.copy(alpha = (0.20f + effectiveDim * 0.55f).coerceIn(0.20f, 0.72f)),
+                    glassActivePill = Color.White.copy(alpha = 0.22f),
+                    glassSheen = Color.White.copy(alpha = 0.10f)
                 )
             } else {
                 ext.copy(
-                    glassSurface = Color(0x88FFFFFF),
-                    glassSurfaceHighlight = Color(0xB3FFFFFF),
-                    glassBorder = Color(0x80FFFFFF),
-                    glassRimTop = Color(0xE6FFFFFF),
-                    glassRimBottom = Color(0x4DFFFFFF),
-                    glassNavFill = Color(0xB8FFFFFF),
-                    glassActivePill = Color(0x26000000),
-                    glassSheen = Color(0x40FFFFFF)
+                    isCustomWallpaper = true,
+                    glassSurface = Color.White.copy(alpha = (0.18f + effectiveDim * 0.60f).coerceIn(0.18f, 0.74f)),
+                    glassSurfaceHighlight = Color.White.copy(alpha = (0.24f + effectiveDim * 0.52f).coerceIn(0.24f, 0.78f)),
+                    glassBorder = Color.White.copy(alpha = 0.62f),
+                    glassRimTop = Color.White.copy(alpha = 0.85f),
+                    glassRimBottom = Color.White.copy(alpha = 0.28f),
+                    glassNavFill = Color.White.copy(alpha = (0.26f + effectiveDim * 0.60f).coerceIn(0.26f, 0.80f)),
+                    glassActivePill = Color.Black.copy(alpha = 0.12f),
+                    glassSheen = Color.White.copy(alpha = 0.20f)
                 )
             }
         }
@@ -315,11 +317,17 @@ fun GlassCard(
 
     Box(
         modifier = modifier
-            .shadow(
-                elevation = if (ext.isDark) 10.dp else 12.dp,
-                shape = shape,
-                ambientColor = ext.orbBlue.copy(alpha = 0.20f),
-                spotColor = ext.orbViolet.copy(alpha = 0.22f)
+            .then(
+                if (ext.isCustomWallpaper) {
+                    Modifier
+                } else {
+                    Modifier.shadow(
+                        elevation = if (ext.isDark) 10.dp else 12.dp,
+                        shape = shape,
+                        ambientColor = ext.orbBlue.copy(alpha = 0.20f),
+                        spotColor = ext.orbViolet.copy(alpha = 0.22f)
+                    )
+                }
             )
             .clip(shape)
             .background(

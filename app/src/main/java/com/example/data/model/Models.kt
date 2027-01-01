@@ -60,7 +60,7 @@ data class AppSettings(
     val isMicMuted: Boolean = false,
     val weatherCity: String = "Pune",
     val wallpaperPath: String = "",
-    val wallpaperDim: Float = 0.12f,
+    val wallpaperDim: Float = 0.06f,
     val wallpaperBlurDp: Float = 0f
 )
 
