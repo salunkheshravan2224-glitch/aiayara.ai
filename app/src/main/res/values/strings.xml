@@ -6,6 +6,13 @@
     <string name="wake_service_title">AIYARA AI is listening</string>
     <string name="wake_service_text">Say \"Hey AIYARA\" to wake your assistant. Tap to open.</string>
     <string name="wake_service_stop">Stop</string>
+    <string name="overlay_service_channel_name">Floating Assistant</string>
+    <string name="overlay_service_channel_desc">Shows the draggable AIYARA voice bubble over other apps</string>
+    <string name="overlay_service_title">AIYARA floating bubble active</string>
+    <string name="overlay_service_text">Tap the glowing AIYARA orb over any app to speak commands.</string>
+    <string name="overlay_service_stop">Hide</string>
+    <string name="accessibility_service_label">AIYARA Voice Automation</string>
+    <string name="accessibility_service_description">Lets AIYARA perform hands-free voice actions you request — scrolling, going back/home, locking the screen, tapping labeled buttons, and typing text into the focused field. Only runs when you explicitly speak a command or tap a button.</string>
     <string name="reminder_channel_name">Reminders</string>
     <string name="reminder_channel_desc">Alerts for reminders created with AIYARA AI</string>
     <string name="ai_placeholder_notice">AI chat requires Firebase AI Logic (declined during setup). Currently showing labeled sample AI replies. Voice, phone controls, calculator, alarms, battery &amp; live weather work natively.</string>

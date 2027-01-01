@@ -4,6 +4,7 @@ import com.example.data.model.ActionExecutionResult
 import com.example.data.model.AssistantLanguage
 import com.example.data.model.PendingSensitiveAction
 import com.example.data.remote.WeatherRepository
+import com.example.service.AiyaraAccessibilityService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -19,8 +20,140 @@ class IntentParser(
         language: AssistantLanguage,
         defaultWeatherCity: String
     ): ActionExecutionResult? {
-        val text = LanguageDetector.normalizeDigits(rawText.trim())
+        val stripped = rawText.trim()
+            .replace(Regex("(?i)^(?:hey|hi|hello)?\\s*(?:aiyara|ayara|aiara|अयारा|ऐयारा)[,\\s:]*"), "")
+            .trim()
+            .ifBlank { rawText.trim() }
+        val text = LanguageDetector.normalizeDigits(stripped)
         val lower = text.lowercase()
+
+        // 0. Honest Android power limitations notice
+        if (containsAny(lower, "power off", "shut down", "shutdown", "turn off phone", "power on", "reboot", "restart phone", "फोन बंद कर", "फोन बंद करो", "रीस्टार्ट")) {
+            val reply = when (language) {
+                AssistantLanguage.MARATHI -> "सुरक्षिततेसाठी Android कोणत्याही अॅपला फोन पूर्णपणे बंद किंवा सुरू करण्याची परवानगी देत नाही. मी मात्र स्क्रीन लॉक करू शकते (\"फोन लॉक कर\")."
+                AssistantLanguage.HINDI -> "सुरक्षा कारणों से Android किसी भी ऐप को फोन पूरी तरह बंद या चालू करने की अनुमति नहीं देता। हालांकि मैं स्क्रीन लॉक कर सकती हूँ (\"फोन लॉक करो\")।"
+                else -> "For security, Android doesn't allow apps to fully power off, restart, or power on your phone. I can lock your screen instead when Accessibility is enabled — just say \"Lock phone\"."
+            }
+            return ActionExecutionResult(succeeded = false, spokenReply = reply, actionTag = "Android Limit")
+        }
+
+        // 0b. Hands-free Accessibility navigation & screen automation
+        val acc = AiyaraAccessibilityService.instance
+        if (containsAny(lower, "scroll down", "swipe down", "खाली स्क्रोल", "नीचे स्क्रोल", "scroll niche")) {
+            return if (acc != null) {
+                val ok = acc.performScroll(true)
+                ActionExecutionResult(ok, if (ok) "Scrolled down." else "Nothing scrollable on screen.", "Accessibility")
+            } else {
+                deviceControl.openSettingsScreen("accessibility")
+                ActionExecutionResult(false, "Enable AIYARA Voice Automation in Accessibility Settings to scroll hands-free.", "Accessibility")
+            }
+        }
+        if (containsAny(lower, "scroll up", "swipe up", "वर स्क्रोल", "ऊपर स्क्रोल", "scroll upar")) {
+            return if (acc != null) {
+                val ok = acc.performScroll(false)
+                ActionExecutionResult(ok, if (ok) "Scrolled up." else "Nothing scrollable on screen.", "Accessibility")
+            } else {
+                deviceControl.openSettingsScreen("accessibility")
+                ActionExecutionResult(false, "Enable AIYARA Voice Automation in Accessibility Settings to scroll hands-free.", "Accessibility")
+            }
+        }
+        if (lower == "back" || containsAny(lower, "go back", "previous screen", "मागे जा", "पीछे जाओ", "mage ja", "piche jao")) {
+            return if (acc != null) {
+                val ok = acc.performBack()
+                ActionExecutionResult(ok, if (ok) "Went back." else "Couldn't go back right now.", "Accessibility")
+            } else {
+                deviceControl.openSettingsScreen("accessibility")
+                ActionExecutionResult(false, "Enable AIYARA Voice Automation in Accessibility Settings to navigate back.", "Accessibility")
+            }
+        }
+        if (containsAny(lower, "go home", "home screen", "return home", "होम स्क्रीन", "घरी जा")) {
+            return if (acc != null) {
+                val ok = acc.performHome()
+                ActionExecutionResult(ok, if (ok) "Returned to home screen." else "Couldn't go home.", "Accessibility")
+            } else {
+                deviceControl.openSettingsScreen("accessibility")
+                ActionExecutionResult(false, "Enable AIYARA Voice Automation in Accessibility Settings to return home.", "Accessibility")
+            }
+        }
+        if (containsAny(lower, "recent apps", "open recents", "show recents", "अलीकडचे अॅप्स")) {
+            return if (acc != null) {
+                val ok = acc.performRecents()
+                ActionExecutionResult(ok, if (ok) "Opened recent apps." else "Couldn't open recents.", "Accessibility")
+            } else {
+                deviceControl.openSettingsScreen("accessibility")
+                ActionExecutionResult(false, "Enable AIYARA Voice Automation in Accessibility Settings first.", "Accessibility")
+            }
+        }
+        if (containsAny(lower, "lock phone", "lock screen", "lock the phone", "फोन लॉक कर", "फोन लॉक करो", "स्क्रीन लॉक")) {
+            return if (acc != null) {
+                val (ok, msg) = acc.performLockScreen()
+                ActionExecutionResult(ok, msg, "Lock Screen")
+            } else {
+                deviceControl.openSettingsScreen("accessibility")
+                ActionExecutionResult(false, "Enable AIYARA Voice Automation in Accessibility Settings to lock the screen.", "Lock Screen")
+            }
+        }
+        if (lower.startsWith("type ") || lower.startsWith("write ") || lower.contains("टाइप करा") || lower.contains("टाइप करो")) {
+            val payload = text
+                .replace(Regex("(?i)^(type|write)\\s+"), "")
+                .replace(Regex("(टाइप करा|टाइप करो)"), "")
+                .trim()
+            if (payload.isNotEmpty()) {
+                return if (acc != null) {
+                    val ok = acc.typeTextIntoFocused(payload)
+                    ActionExecutionResult(
+                        ok,
+                        if (ok) "Typed: \"$payload\"" else "No editable text box is currently focused on screen.",
+                        "Type Text"
+                    )
+                } else {
+                    deviceControl.openSettingsScreen("accessibility")
+                    ActionExecutionResult(false, "Enable AIYARA Voice Automation in Accessibility Settings to type hands-free.", "Type Text")
+                }
+            }
+        }
+        if (lower.contains("send this message") || lower == "send it" || lower.contains("हा संदेश पाठव") || lower.contains("यह मैसेज भेजो")) {
+            return ActionExecutionResult(
+                succeeded = true,
+                spokenReply = when (language) {
+                    AssistantLanguage.MARATHI -> "सध्या स्क्रीनवर असलेला संदेश पाठवायचा का? कृपया पुष्टी करा."
+                    AssistantLanguage.HINDI -> "क्या स्क्रीन पर लिखा संदेश भेज दूँ? कृपया पुष्टि करें।"
+                    else -> "Please confirm before I tap the Send button."
+                },
+                actionTag = "Send Confirmation",
+                pendingConfirmation = PendingSensitiveAction.AccessibilitySend("Tap Send button in the active messaging app.")
+            )
+        }
+        if (lower.startsWith("click ") || lower.startsWith("tap ") || lower.startsWith("press ") || lower.contains("क्लिक कर") || lower.contains("क्लिक करो")) {
+            if (containsAny(lower, "this button", "that button", "हे बटण", "यह बटन")) {
+                return if (acc != null) {
+                    val ok = acc.clickPrimaryButton()
+                    ActionExecutionResult(ok, if (ok) "Tapped button." else "Couldn't find a focused button on screen.", "Click")
+                } else {
+                    deviceControl.openSettingsScreen("accessibility")
+                    ActionExecutionResult(false, "Enable AIYARA Voice Automation in Accessibility Settings to tap buttons.", "Click")
+                }
+            }
+            val label = text
+                .replace(Regex("(?i)^(click|tap|press)\\s+(on\\s+)?"), "")
+                .replace(Regex("(वर\\s+)?(क्लिक कर|क्लिक करो|बटण|बटन)"), "")
+                .trim()
+            if (label.isNotEmpty()) {
+                return if (acc != null) {
+                    val ok = acc.clickByText(label)
+                    ActionExecutionResult(ok, if (ok) "Tapped \"$label\"." else "Couldn't find \"$label\" on screen.", "Click")
+                } else {
+                    deviceControl.openSettingsScreen("accessibility")
+                    ActionExecutionResult(false, "Enable AIYARA Voice Automation in Accessibility Settings to tap buttons.", "Click")
+                }
+            }
+        }
+
+        // 0c. End Phone Call
+        if (containsAny(lower, "end call", "hang up", "cut call", "disconnect call", "कॉल कट कर", "कॉल काटो", "फोन काटो")) {
+            val (ok, msg) = deviceControl.endCurrentCall()
+            return ActionExecutionResult(ok, msg, "End Call")
+        }
 
         // 1. Flashlight control
         val mentionsLight = containsAny(lower, "flashlight", "torch", "flash", "टॉर्च", "फ्लॅशलाइट", "फ्लैशलाइट", "लाईट", "लाइट")
@@ -145,8 +278,8 @@ class IntentParser(
             )
         }
 
-        // 6. Phone Call (always asks confirmation before dialing!)
-        if (containsAny(lower, "call ", "phone ", "dial ", "कॉल करा", "फोन करा", "कॉल करो")) {
+        // 6. Phone Call (supports phone numbers AND contact names — always confirms!)
+        if (containsAny(lower, "call ", "phone ", "dial ", "कॉल करा", "कॉल कर", "फोन करा", "कॉल करो")) {
             val digits = Regex("\\+?[0-9][0-9\\s-]{5,}").find(text)?.value?.trim()
             if (!digits.isNullOrBlank()) {
                 val reply = when (language) {
@@ -161,12 +294,91 @@ class IntentParser(
                     pendingConfirmation = PendingSensitiveAction.PhoneCall(digits, digits)
                 )
             }
+            val contactQuery = text
+                .replace(Regex("(?i)^(call|phone|dial)\\s+"), "")
+                .replace(Regex("(ला|को)?\\s*(कॉल करा|कॉल कर|फोन करा|कॉल करो)"), "")
+                .trim()
+            if (contactQuery.isNotBlank()) {
+                if (!deviceControl.hasContactsPermission()) {
+                    return ActionExecutionResult(
+                        succeeded = false,
+                        spokenReply = "Please grant Contacts permission in Settings so I can look up \"$contactQuery\".",
+                        actionTag = "Contacts"
+                    )
+                }
+                val match = deviceControl.findContactByName(contactQuery)
+                return if (match != null) {
+                    val reply = when (language) {
+                        AssistantLanguage.MARATHI -> "${match.displayName} (${match.phoneNumber}) यांना कॉल करायचा का? कृपया पुष्टी करा."
+                        AssistantLanguage.HINDI -> "क्या मैं ${match.displayName} (${match.phoneNumber}) को कॉल करूँ? कृपया पुष्टि करें।"
+                        else -> "Call ${match.displayName} (${match.phoneNumber})? Please confirm."
+                    }
+                    ActionExecutionResult(
+                        succeeded = true,
+                        spokenReply = reply,
+                        actionTag = "Call Confirmation",
+                        pendingConfirmation = PendingSensitiveAction.PhoneCall(
+                            phoneNumber = match.phoneNumber,
+                            displayLabel = "${match.displayName} (${match.phoneNumber})"
+                        )
+                    )
+                } else {
+                    ActionExecutionResult(
+                        succeeded = false,
+                        spokenReply = "I couldn't find a contact named \"$contactQuery\".",
+                        actionTag = "Contacts"
+                    )
+                }
+            }
         }
 
-        // 7. SMS (always asks confirmation before sending!)
-        if (lower.startsWith("sms ") || lower.startsWith("text ") || lower.contains("send sms") || lower.contains("send message") || lower.contains("संदेश पाठव") || lower.contains("मैसेज भेजो")) {
+        // 7. WhatsApp & SMS Voice Automation (always asks confirmation!)
+        val mentionsWhatsApp = containsAny(lower, "whatsapp", "व्हाट्सअॅप", "व्हाट्सऐप", "व्हॉट्सअॅप", "वॉट्सऐप")
+        val wantsMessage = containsAny(lower, "send a message", "send message", "message ", "sms ", "text ", "संदेश पाठव", "मैसेज भेजो")
+        if (mentionsWhatsApp && !wantsMessage) {
+            val (ok, msg) = deviceControl.openAppByNameOrPackage("WhatsApp")
+            return ActionExecutionResult(ok, msg, "WhatsApp")
+        }
+        if (wantsMessage) {
             val numberMatch = Regex("\\+?[0-9][0-9\\s-]{5,}").find(text)
             val number = numberMatch?.value?.trim()
+            if (mentionsWhatsApp || (!lower.contains("sms") && number == null)) {
+                // Extract recipient name and message body
+                val toMatch = Regex("(?i)(?:to|message)\\s+([A-Za-zअ-ह][A-Za-zअ-ह\\s]{0,24}?)(?:\\s+(?:saying|that|message|:)|$)").find(text)
+                val recipientName = toMatch?.groupValues?.get(1)
+                    ?.replace(Regex("(?i)\\bon whatsapp\\b"), "")
+                    ?.trim()
+                    .orEmpty()
+                val msgBody = when {
+                    text.contains("saying", ignoreCase = true) -> text.substringAfter("saying", "").trim()
+                    text.contains(":") -> text.substringAfter(":").trim()
+                    else -> ""
+                }.ifBlank { "Hello, how are you?" }
+
+                val contact = if (recipientName.isNotBlank() && deviceControl.hasContactsPermission()) {
+                    deviceControl.findContactByName(recipientName)
+                } else {
+                    null
+                }
+                val targetNumber = number ?: contact?.phoneNumber
+                val targetLabel = contact?.displayName ?: recipientName.ifBlank { number ?: "WhatsApp contact" }
+
+                val reply = when (language) {
+                    AssistantLanguage.MARATHI -> "$targetLabel यांना WhatsApp वर \"$msgBody\" पाठवायचे का? कृपया पुष्टी करा."
+                    AssistantLanguage.HINDI -> "क्या $targetLabel को WhatsApp पर \"$msgBody\" भेज दूँ? कृपया पुष्टि करें।"
+                    else -> "Ready to prepare a WhatsApp message to $targetLabel: \"$msgBody\". Please confirm."
+                }
+                return ActionExecutionResult(
+                    succeeded = true,
+                    spokenReply = reply,
+                    actionTag = "WhatsApp Confirm",
+                    pendingConfirmation = PendingSensitiveAction.WhatsAppMessage(
+                        phoneNumber = targetNumber,
+                        displayLabel = targetLabel,
+                        message = msgBody
+                    )
+                )
+            }
             if (!number.isNullOrBlank()) {
                 val msgBody = text.substringAfter(number).trim()
                     .removePrefix("saying").removePrefix("message").removePrefix(":").trim()
@@ -250,8 +462,31 @@ class IntentParser(
             val (ok, msg) = deviceControl.openSettingsScreen("bluetooth")
             return ActionExecutionResult(ok, msg, "Bluetooth")
         }
+        if (containsAny(lower, "take a picture", "take photo", "click photo", "capture photo", "take a photo", "फोटो काढा", "फोटो काढ", "फोटो लो", "सेल्फी")) {
+            if (lower.contains("selfie") || lower.contains("सेल्फी")) {
+                val (ok, msg) = deviceControl.openCameraWithLens(front = true)
+                return ActionExecutionResult(ok, msg, "Camera")
+            }
+            if (acc != null && acc.triggerCameraShutter()) {
+                return ActionExecutionResult(true, "Picture captured!", "Camera")
+            }
+            val (ok, _) = deviceControl.openCameraWithLens(front = null)
+            return ActionExecutionResult(
+                ok,
+                if (acc == null) "Opened Camera. Enable Accessibility Automation to tap the shutter button by voice." else "Opened Camera. Say \"Take a picture\" once the camera preview appears.",
+                "Camera"
+            )
+        }
+        if (containsAny(lower, "switch camera", "flip camera", "change camera", "front camera", "rear camera", "कॅमेरा बदला", "कैमरा बदलो")) {
+            if (acc != null && acc.switchCameraLens()) {
+                return ActionExecutionResult(true, "Switched camera lens.", "Camera")
+            }
+            val wantsFront = containsAny(lower, "front", "selfie", "समोरचा", "फ्रंट")
+            val (ok, msg) = deviceControl.openCameraWithLens(front = if (wantsFront) true else null)
+            return ActionExecutionResult(ok, msg, "Camera")
+        }
         if (containsAny(lower, "camera", "कॅमेरा", "कैमरा")) {
-            val (ok, msg) = deviceControl.openSettingsScreen("camera")
+            val (ok, msg) = deviceControl.openCameraWithLens(front = null)
             return ActionExecutionResult(ok, msg, "Camera")
         }
         if (containsAny(lower, "notification", "नोटिफिकेशन", "सूचना")) {

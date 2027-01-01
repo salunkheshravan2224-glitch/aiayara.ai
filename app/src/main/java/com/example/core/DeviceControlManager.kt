@@ -17,12 +17,15 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
+import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
 import com.example.data.model.AppUsageItem
 import com.example.data.model.BatteryInfo
+import com.example.data.model.ContactMatch
 import com.example.data.model.InstalledAppInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -330,6 +333,17 @@ class DeviceControlManager(private val context: Context) {
                 Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) to "Camera",
                 Intent(MediaStore.ACTION_IMAGE_CAPTURE) to "Camera"
             )
+            "overlay" -> listOf(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}")
+                ) to "Display over other apps settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
+            "accessibility" -> listOf(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS) to "Accessibility settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
             else -> listOf(Intent(Settings.ACTION_SETTINGS) to "Settings")
         }
 
@@ -378,6 +392,20 @@ class DeviceControlManager(private val context: Context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) ==
             PackageManager.PERMISSION_GRANTED
 
+    fun hasAnswerCallsPermission(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            false
+        }
+
+    fun hasContactsPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(context)
+
     fun hasSmsPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) ==
             PackageManager.PERMISSION_GRANTED
@@ -397,6 +425,108 @@ class DeviceControlManager(private val context: Context) {
         } else {
             true
         }
+
+    fun findContactByName(queryName: String): ContactMatch? {
+        if (!hasContactsPermission()) return null
+        val target = queryName.trim()
+        if (target.isEmpty()) return null
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        return try {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+                arrayOf("%$target%"),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val name = cursor.getString(0)?.trim().orEmpty()
+                    val number = cursor.getString(1)?.trim().orEmpty()
+                    if (number.isNotBlank()) ContactMatch(name.ifBlank { target }, number) else null
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @Suppress("MissingPermission")
+    fun endCurrentCall(): Pair<Boolean, String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return false to "Ending calls programmatically requires Android 9 (API 28) or newer."
+        }
+        if (!hasAnswerCallsPermission()) {
+            return false to "Grant Answer Phone Calls permission in Settings to end calls by voice."
+        }
+        val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+            ?: return false to "Telecom service unavailable on this device."
+        return try {
+            @Suppress("DEPRECATION")
+            val ended = tm.endCall()
+            if (ended) true to "Call ended." else false to "No active call to end right now."
+        } catch (e: Exception) {
+            false to "Could not end call: ${e.localizedMessage ?: "restricted by Android"}."
+        }
+    }
+
+    fun openWhatsAppChat(phoneNumber: String?, message: String): Pair<Boolean, String> {
+        val pm = context.packageManager
+        val waPkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { pkg ->
+            try {
+                pm.getLaunchIntentForPackage(pkg) != null
+            } catch (_: Exception) {
+                false
+            }
+        }
+        val digitsOnly = phoneNumber.orEmpty().filter { it.isDigit() }
+        val encodedText = URLEncoder.encode(message, "UTF-8")
+
+        if (digitsOnly.isNotEmpty()) {
+            val uri = Uri.parse("https://api.whatsapp.com/send?phone=$digitsOnly&text=$encodedText")
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                if (waPkg != null) setPackage(waPkg)
+            }
+            val (ok, _) = launchIntent(intent, "WhatsApp chat")
+            if (ok) {
+                return true to "Opened WhatsApp with your message ready. Tap Send or confirm via voice."
+            }
+        }
+
+        if (waPkg != null && message.isNotBlank()) {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+                setPackage(waPkg)
+            }
+            val (ok, _) = launchIntent(sendIntent, "WhatsApp")
+            if (ok) {
+                return true to "Opened WhatsApp with \"$message\" ready to send."
+            }
+        }
+
+        return openAppByNameOrPackage("WhatsApp")
+    }
+
+    fun openCameraWithLens(front: Boolean?): Pair<Boolean, String> {
+        val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+            if (front != null) {
+                putExtra("android.intent.extras.CAMERA_FACING", if (front) 1 else 0)
+                putExtra("android.intent.extra.USE_FRONT_CAMERA", front)
+            }
+        }
+        val label = when (front) {
+            true -> "front camera"
+            false -> "rear camera"
+            null -> "Camera"
+        }
+        val (ok, msg) = launchIntent(intent, label)
+        return if (ok) true to msg else openSettingsScreen("camera")
+    }
 
     fun placePhoneCall(phoneNumber: String): Pair<Boolean, String> {
         val cleaned = phoneNumber.filter { it.isDigit() || it == '+' }

@@ -420,7 +420,12 @@ fun SensitiveActionConfirmDialog(
     onDismiss: () -> Unit
 ) {
     val isCall = action is PendingSensitiveAction.PhoneCall
-    val title = if (isCall) "Confirm Phone Call" else "Confirm SMS Message"
+    val title = when (action) {
+        is PendingSensitiveAction.PhoneCall -> "Confirm Phone Call"
+        is PendingSensitiveAction.SendSms -> "Confirm SMS Message"
+        is PendingSensitiveAction.WhatsAppMessage -> "Confirm WhatsApp Message"
+        is PendingSensitiveAction.AccessibilitySend -> "Confirm Send Action"
+    }
     val body = when (action) {
         is PendingSensitiveAction.PhoneCall -> {
             val mode = if (hasPermission) "Direct call via Android phone." else "Will open your Phone dialer (call permission not granted)."
@@ -430,6 +435,19 @@ fun SensitiveActionConfirmDialog(
             val mode = if (hasPermission) "Will send directly via SMS." else "Will open your SMS app pre-filled (SMS permission not granted)."
             "To: ${action.phoneNumber}\nMessage: \"${action.message}\"\n\n$mode"
         }
+        is PendingSensitiveAction.WhatsAppMessage -> {
+            val dest = if (!action.phoneNumber.isNullOrBlank()) "${action.displayLabel} (${action.phoneNumber})" else action.displayLabel
+            "To: $dest\nMessage: \"${action.message}\"\n\nWill open WhatsApp with this message pre-filled so you stay in full control."
+        }
+        is PendingSensitiveAction.AccessibilitySend -> {
+            "${action.description}\n\nAIYARA will only tap Send after you confirm."
+        }
+    }
+    val confirmLabel = when (action) {
+        is PendingSensitiveAction.PhoneCall -> "Call Now"
+        is PendingSensitiveAction.SendSms -> "Send SMS"
+        is PendingSensitiveAction.WhatsAppMessage -> "Open WhatsApp"
+        is PendingSensitiveAction.AccessibilitySend -> "Tap Send"
     }
 
     AlertDialog(
@@ -453,7 +471,7 @@ fun SensitiveActionConfirmDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 modifier = Modifier.testTag("confirm_sensitive_action_button")
             ) {
-                Text(if (isCall) "Call Now" else "Send SMS")
+                Text(confirmLabel)
             }
         },
         dismissButton = {

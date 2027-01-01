@@ -105,9 +105,20 @@ data class AppUsageItem(
     val totalMinutes: Long
 )
 
+data class ContactMatch(
+    val displayName: String,
+    val phoneNumber: String
+)
+
 sealed interface PendingSensitiveAction {
     data class PhoneCall(val phoneNumber: String, val displayLabel: String) : PendingSensitiveAction
     data class SendSms(val phoneNumber: String, val message: String) : PendingSensitiveAction
+    data class WhatsAppMessage(
+        val phoneNumber: String?,
+        val displayLabel: String,
+        val message: String
+    ) : PendingSensitiveAction
+    data class AccessibilitySend(val description: String) : PendingSensitiveAction
 }
 
 data class ActionExecutionResult(

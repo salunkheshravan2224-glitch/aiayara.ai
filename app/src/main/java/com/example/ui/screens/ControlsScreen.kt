@@ -20,19 +20,27 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BrightnessMedium
+import androidx.compose.material.icons.rounded.BubbleChart
+import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Refresh
@@ -50,6 +58,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,9 +88,15 @@ import java.util.Locale
 fun ControlsScreen(
     snapshot: AssistantCardSnapshot,
     isTorchOn: Boolean,
+    isFloatingBubbleRunning: Boolean,
+    overlayGranted: Boolean,
+    isAccessibilityConnected: Boolean,
     reminders: List<ReminderEntity>,
     weatherCity: String,
     onToggleFlashlight: (Boolean) -> Unit,
+    onToggleFloatingBubble: (Boolean) -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onPerformAccessibilityAction: (String) -> Unit,
     onSetVolume: (Float) -> Unit,
     onSetBrightness: (Float) -> Unit,
     onOpenWriteSettings: () -> Unit,
@@ -143,6 +158,149 @@ fun ControlsScreen(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Refresh device status",
                         tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // Hands-Free Automation Card
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccessibilityNew,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Hands-Free Automation", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BubbleChart,
+                            contentDescription = null,
+                            tint = if (isFloatingBubbleRunning) ext.success else MaterialTheme.colorScheme.secondary
+                        )
+                        Column {
+                            Text("Floating AIYARA Bubble", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = when {
+                                    isFloatingBubbleRunning -> "Active over other apps"
+                                    overlayGranted -> "Tap switch to show floating icon"
+                                    else -> "Requires \"Display over other apps\""
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isFloatingBubbleRunning,
+                        onCheckedChange = onToggleFloatingBubble,
+                        modifier = Modifier.testTag("floating_bubble_switch")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Accessibility Control", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = if (isAccessibilityConnected) {
+                                "Connected · Scroll, tap, back, home & lock ready"
+                            } else {
+                                "Disabled · Enable in Android Settings for screen control"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isAccessibilityConnected) ext.success else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenAccessibilitySettings,
+                        modifier = Modifier.testTag("open_accessibility_button")
+                    ) {
+                        Text(if (isAccessibilityConnected) "Manage" else "Enable")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ControlTile(
+                        title = "Scroll ↓",
+                        icon = Icons.Rounded.ArrowDownward,
+                        active = false,
+                        onClick = { onPerformAccessibilityAction("scroll_down") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_scroll_down")
+                    )
+                    ControlTile(
+                        title = "Scroll ↑",
+                        icon = Icons.Rounded.ArrowUpward,
+                        active = false,
+                        onClick = { onPerformAccessibilityAction("scroll_up") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_scroll_up")
+                    )
+                    ControlTile(
+                        title = "Back",
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        active = false,
+                        onClick = { onPerformAccessibilityAction("back") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_back")
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ControlTile(
+                        title = "Home",
+                        icon = Icons.Rounded.Home,
+                        active = false,
+                        onClick = { onPerformAccessibilityAction("home") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_home")
+                    )
+                    ControlTile(
+                        title = "Lock",
+                        icon = Icons.Rounded.Lock,
+                        active = false,
+                        onClick = { onPerformAccessibilityAction("lock") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_lock")
+                    )
+                    ControlTile(
+                        title = "End Call",
+                        icon = Icons.Rounded.CallEnd,
+                        active = false,
+                        onClick = { onPerformAccessibilityAction("end_call") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tile_end_call")
                     )
                 }
             }

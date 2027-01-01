@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.configureAppCheck
 import com.example.core.signOutUser
+import com.example.service.FloatingAssistantService
 import com.example.service.WakeWordService
 import com.example.ui.AiyaraApp
 import com.example.ui.screens.AuthScreen
@@ -33,6 +34,7 @@ import com.google.firebase.auth.auth
 class MainActivity : ComponentActivity() {
 
     private var wakeTriggeredState = mutableStateOf(false)
+    private var pendingOverlayCommandState = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +45,9 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false) == true) {
             wakeTriggeredState.value = true
         }
+        intent?.getStringExtra(FloatingAssistantService.EXTRA_VOICE_COMMAND)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { pendingOverlayCommandState.value = it }
 
         setContent {
             val wakeTriggered by wakeTriggeredState
@@ -80,10 +85,20 @@ class MainActivity : ComponentActivity() {
                     val settings by vm.settings.collectAsStateWithLifecycle()
                     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
 
+                    val pendingOverlayCommand by pendingOverlayCommandState
+
                     LaunchedEffect(wakeTriggered) {
                         if (wakeTriggered) {
                             wakeTriggeredState.value = false
                             vm.startListeningFromWakeWord()
+                        }
+                    }
+
+                    LaunchedEffect(pendingOverlayCommand) {
+                        val cmd = pendingOverlayCommand
+                        if (!cmd.isNullOrBlank()) {
+                            pendingOverlayCommandState.value = null
+                            vm.submitUserInput(cmd)
                         }
                     }
 
@@ -124,5 +139,8 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(WakeWordService.EXTRA_WAKE_TRIGGERED, false)) {
             wakeTriggeredState.value = true
         }
+        intent.getStringExtra(FloatingAssistantService.EXTRA_VOICE_COMMAND)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { pendingOverlayCommandState.value = it }
     }
 }

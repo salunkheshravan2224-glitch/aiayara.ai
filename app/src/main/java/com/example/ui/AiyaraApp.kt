@@ -45,7 +45,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,8 +62,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.PendingSensitiveAction
+import com.example.service.AiyaraAccessibilityService
+import com.example.service.FloatingAssistantService
 import com.example.ui.components.AmbientAiyaraBackground
 import com.example.ui.components.SensitiveActionConfirmDialog
 import com.example.ui.screens.AssistantScreen
@@ -105,9 +112,23 @@ fun AiyaraApp(
     val pendingAction by viewModel.pendingAction.collectAsStateWithLifecycle()
     val wallpaperBitmap by viewModel.wallpaperBitmap.collectAsStateWithLifecycle()
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
+    val isAccessibilityConnected by AiyaraAccessibilityService.isConnected.collectAsStateWithLifecycle()
+    val isFloatingBubbleRunning by FloatingAssistantService.isRunning.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(AiyaraTab.ASSISTANT) }
     var pendingMicAction by rememberSaveable { mutableStateOf(false) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     if (currentTab != AiyaraTab.ASSISTANT) {
         BackHandler { currentTab = AiyaraTab.ASSISTANT }
@@ -137,6 +158,26 @@ fun AiyaraApp(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
         viewModel.setWakeWordEnabled(true)
+    }
+
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        resumeTick++
+        viewModel.reportStatus(
+            if (granted) "Contacts access granted for calling by name."
+            else "Contacts access denied. You can still call by phone number."
+        )
+    }
+
+    val answerCallsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        resumeTick++
+        viewModel.reportStatus(
+            if (granted) "Call control permission granted. You can end calls by voice."
+            else "Permission denied. Voice call ending requires Answer Phone Calls."
+        )
     }
 
     val wallpaperPickerLauncher = rememberLauncherForActivityResult(
@@ -174,17 +215,23 @@ fun AiyaraApp(
 
     val sttAvailable by viewModel.speechManager.sttAvailable.collectAsStateWithLifecycle()
     val ttsAvailable by viewModel.speechManager.ttsAvailable.collectAsStateWithLifecycle()
-    val permissionsSummary = PermissionStatusSummary(
-        micGranted = viewModel.deviceControl.hasMicPermission(),
-        notificationsGranted = viewModel.deviceControl.hasNotificationPermission(),
-        callGranted = viewModel.deviceControl.hasCallPermission(),
-        smsGranted = viewModel.deviceControl.hasSmsPermission(),
-        locationGranted = viewModel.deviceControl.hasLocationPermission(),
-        usageAccessGranted = viewModel.deviceControl.hasUsageStatsAccess(),
-        speechRecognitionAvailable = sttAvailable,
-        ttsAvailable = ttsAvailable,
-        flashlightAvailable = viewModel.deviceControl.isFlashlightAvailable()
-    )
+    val permissionsSummary = remember(resumeTick, isAccessibilityConnected, sttAvailable, ttsAvailable) {
+        PermissionStatusSummary(
+            micGranted = viewModel.deviceControl.hasMicPermission(),
+            notificationsGranted = viewModel.deviceControl.hasNotificationPermission(),
+            callGranted = viewModel.deviceControl.hasCallPermission(),
+            smsGranted = viewModel.deviceControl.hasSmsPermission(),
+            locationGranted = viewModel.deviceControl.hasLocationPermission(),
+            usageAccessGranted = viewModel.deviceControl.hasUsageStatsAccess(),
+            contactsGranted = viewModel.deviceControl.hasContactsPermission(),
+            answerCallsGranted = viewModel.deviceControl.hasAnswerCallsPermission(),
+            overlayGranted = viewModel.deviceControl.canDrawOverlays(),
+            accessibilityEnabled = isAccessibilityConnected,
+            speechRecognitionAvailable = sttAvailable,
+            ttsAvailable = ttsAvailable,
+            flashlightAvailable = viewModel.deviceControl.isFlashlightAvailable()
+        )
+    }
 
     AmbientAiyaraBackground(
         wallpaperBitmap = wallpaperBitmap,
@@ -216,9 +263,15 @@ fun AiyaraApp(
                         AiyaraTab.CONTROLS -> ControlsScreen(
                             snapshot = snapshot,
                             isTorchOn = isTorchOn,
+                            isFloatingBubbleRunning = isFloatingBubbleRunning,
+                            overlayGranted = permissionsSummary.overlayGranted,
+                            isAccessibilityConnected = isAccessibilityConnected,
                             reminders = reminders,
                             weatherCity = settings.weatherCity,
                             onToggleFlashlight = viewModel::toggleFlashlight,
+                            onToggleFloatingBubble = viewModel::toggleFloatingBubble,
+                            onOpenAccessibilitySettings = { viewModel.openSettingsScreen("accessibility") },
+                            onPerformAccessibilityAction = viewModel::performQuickAccessibilityAction,
                             onSetVolume = viewModel::setMediaVolume,
                             onSetBrightness = viewModel::setBrightness,
                             onOpenWriteSettings = viewModel::openWriteSettings,
@@ -269,6 +322,16 @@ fun AiyaraApp(
                             onRequestMicPermission = {
                                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             },
+                            onRequestContactsPermission = {
+                                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            },
+                            onRequestAnswerCallsPermission = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    answerCallsPermissionLauncher.launch(Manifest.permission.ANSWER_PHONE_CALLS)
+                                }
+                            },
+                            onOpenOverlaySettings = { viewModel.openSettingsScreen("overlay") },
+                            onOpenAccessibilitySettings = { viewModel.openSettingsScreen("accessibility") },
                             onOpenBatteryOptimization = { viewModel.openSettingsScreen("battery_optimization") },
                             onOpenUsageAccess = { viewModel.openSettingsScreen("usage") }
                         )
@@ -314,6 +377,8 @@ fun AiyaraApp(
         val hasPerm = when (action) {
             is PendingSensitiveAction.PhoneCall -> viewModel.deviceControl.hasCallPermission()
             is PendingSensitiveAction.SendSms -> viewModel.deviceControl.hasSmsPermission()
+            is PendingSensitiveAction.WhatsAppMessage -> true
+            is PendingSensitiveAction.AccessibilitySend -> isAccessibilityConnected
         }
         SensitiveActionConfirmDialog(
             action = action,

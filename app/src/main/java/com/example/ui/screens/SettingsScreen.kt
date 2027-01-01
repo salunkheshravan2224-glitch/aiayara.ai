@@ -81,6 +81,10 @@ data class PermissionStatusSummary(
     val smsGranted: Boolean,
     val locationGranted: Boolean,
     val usageAccessGranted: Boolean,
+    val contactsGranted: Boolean = false,
+    val answerCallsGranted: Boolean = false,
+    val overlayGranted: Boolean = false,
+    val accessibilityEnabled: Boolean = false,
     val speechRecognitionAvailable: Boolean = true,
     val ttsAvailable: Boolean = true,
     val flashlightAvailable: Boolean = true
@@ -111,6 +115,10 @@ fun SettingsScreen(
     onToggleWakeWord: (Boolean) -> Unit,
     onSaveWeatherCity: (String) -> Unit,
     onRequestMicPermission: () -> Unit,
+    onRequestContactsPermission: () -> Unit,
+    onRequestAnswerCallsPermission: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
     onOpenBatteryOptimization: () -> Unit,
     onOpenUsageAccess: () -> Unit,
     modifier: Modifier = Modifier
@@ -635,10 +643,20 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 PermissionRow("Microphone (Voice)", permissions.micGranted, onGrant = onRequestMicPermission)
                 PermissionRow("Notifications", permissions.notificationsGranted)
+                PermissionRow("Contacts (Call by Name)", permissions.contactsGranted, onGrant = onRequestContactsPermission)
+                PermissionRow("End Phone Calls (API 28+)", permissions.answerCallsGranted, onGrant = onRequestAnswerCallsPermission)
                 PermissionRow("Phone Calls (optional)", permissions.callGranted)
                 PermissionRow("SMS (optional)", permissions.smsGranted)
                 PermissionRow("Coarse Location (Weather)", permissions.locationGranted)
+                PermissionRow("Floating Overlay Bubble", permissions.overlayGranted, onGrant = onOpenOverlaySettings, actionLabel = "Enable")
+                PermissionRow("Accessibility Automation", permissions.accessibilityEnabled, onGrant = onOpenAccessibilitySettings, actionLabel = "Enable")
                 PermissionRow("App Usage Access", permissions.usageAccessGranted, onGrant = onOpenUsageAccess)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Android Limitations: Full device power-off and power-on cannot be performed by third-party apps. Sensitive actions (calls, SMS, WhatsApp send) always ask for confirmation first.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
@@ -766,7 +784,8 @@ private fun CompatRow(
 private fun PermissionRow(
     label: String,
     granted: Boolean,
-    onGrant: (() -> Unit)? = null
+    onGrant: (() -> Unit)? = null,
+    actionLabel: String = "Allow"
 ) {
     val ext = AiyaraTheme.extended
     Row(
@@ -779,7 +798,7 @@ private fun PermissionRow(
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (!granted && onGrant != null) {
             OutlinedButton(onClick = onGrant) {
-                Text("Allow")
+                Text(actionLabel)
             }
         } else {
             Text(

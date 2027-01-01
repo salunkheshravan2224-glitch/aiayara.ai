@@ -30,6 +30,8 @@ import com.example.data.model.VoiceOption
 import com.example.data.model.WeatherInfo
 import com.example.data.remote.FirestoreSyncRepository
 import com.example.data.remote.WeatherRepository
+import com.example.service.AiyaraAccessibilityService
+import com.example.service.FloatingAssistantService
 import com.example.service.ReminderReceiver
 import com.example.service.WakeWordService
 import com.example.ui.theme.ThemeMode
@@ -464,8 +466,24 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
         val result = when (action) {
             is PendingSensitiveAction.PhoneCall -> deviceControl.placePhoneCall(action.phoneNumber)
             is PendingSensitiveAction.SendSms -> deviceControl.sendSms(action.phoneNumber, action.message)
+            is PendingSensitiveAction.WhatsAppMessage -> deviceControl.openWhatsAppChat(action.phoneNumber, action.message)
+            is PendingSensitiveAction.AccessibilitySend -> {
+                val acc = AiyaraAccessibilityService.instance
+                if (acc == null) {
+                    false to "Accessibility Automation is disabled. Enable it in Controls or Settings."
+                } else if (acc.pressSendButton()) {
+                    true to "Send button tapped."
+                } else {
+                    false to "Could not find a Send button on screen. Please tap Send manually."
+                }
+            }
         }
-        val tag = if (action is PendingSensitiveAction.PhoneCall) "Phone Call" else "SMS"
+        val tag = when (action) {
+            is PendingSensitiveAction.PhoneCall -> "Phone Call"
+            is PendingSensitiveAction.SendSms -> "SMS"
+            is PendingSensitiveAction.WhatsAppMessage -> "WhatsApp"
+            is PendingSensitiveAction.AccessibilitySend -> "Accessibility Send"
+        }
         viewModelScope.launch {
             val entity = ChatMessageEntity(
                 text = result.second,
@@ -743,6 +761,49 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setWallpaperBlurDp(blurDp: Float) {
         viewModelScope.launch { settingsRepo.setWallpaperBlurDp(blurDp) }
+    }
+
+    fun toggleFloatingBubble(enabled: Boolean) {
+        if (enabled) {
+            if (!deviceControl.canDrawOverlays()) {
+                _statusBanner.value = "Allow \"Display over other apps\" to show the floating AIYARA bubble."
+                deviceControl.openSettingsScreen("overlay")
+                return
+            }
+            val started = FloatingAssistantService.start(context)
+            _statusBanner.value = if (started) {
+                "Floating AIYARA bubble is now active over other apps."
+            } else {
+                "Could not start floating bubble on this device."
+            }
+        } else {
+            FloatingAssistantService.stop(context)
+            _statusBanner.value = "Floating AIYARA bubble turned off."
+        }
+    }
+
+    fun performQuickAccessibilityAction(action: String) {
+        if (action == "end_call") {
+            val (_, msg) = deviceControl.endCurrentCall()
+            _statusBanner.value = msg
+            return
+        }
+        val acc = AiyaraAccessibilityService.instance
+        if (acc == null) {
+            _statusBanner.value = "Enable AIYARA Accessibility Automation in Android Settings first."
+            deviceControl.openSettingsScreen("accessibility")
+            return
+        }
+        val msg = when (action) {
+            "scroll_down" -> if (acc.performScroll(true)) "Scrolled down." else "Nothing scrollable on screen."
+            "scroll_up" -> if (acc.performScroll(false)) "Scrolled up." else "Nothing scrollable on screen."
+            "back" -> if (acc.performBack()) "Went back." else "Back action failed."
+            "home" -> if (acc.performHome()) "Returned to Home screen." else "Home action failed."
+            "recents" -> if (acc.performRecents()) "Opened Recents." else "Recents action failed."
+            "lock" -> acc.performLockScreen().second
+            else -> "Unknown accessibility action."
+        }
+        _statusBanner.value = msg
     }
 
     fun setWakeWordEnabled(enabled: Boolean) {
