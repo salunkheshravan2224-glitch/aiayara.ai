@@ -43,7 +43,11 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentIntent(pendingOpen)
             .build()
 
-        manager.notify(notificationId, notification)
+        try {
+            manager.notify(notificationId, notification)
+        } catch (_: SecurityException) {
+            // Gracefully skip if POST_NOTIFICATIONS permission was revoked on API 33+
+        }
     }
 
     companion object {

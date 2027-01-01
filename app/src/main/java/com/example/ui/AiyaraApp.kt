@@ -166,13 +166,18 @@ fun AiyaraApp(viewModel: AiyaraViewModel) {
         }
     }
 
+    val sttAvailable by viewModel.speechManager.sttAvailable.collectAsStateWithLifecycle()
+    val ttsAvailable by viewModel.speechManager.ttsAvailable.collectAsStateWithLifecycle()
     val permissionsSummary = PermissionStatusSummary(
         micGranted = viewModel.deviceControl.hasMicPermission(),
         notificationsGranted = viewModel.deviceControl.hasNotificationPermission(),
         callGranted = viewModel.deviceControl.hasCallPermission(),
         smsGranted = viewModel.deviceControl.hasSmsPermission(),
         locationGranted = viewModel.deviceControl.hasLocationPermission(),
-        usageAccessGranted = viewModel.deviceControl.hasUsageStatsAccess()
+        usageAccessGranted = viewModel.deviceControl.hasUsageStatsAccess(),
+        speechRecognitionAvailable = sttAvailable,
+        ttsAvailable = ttsAvailable,
+        flashlightAvailable = viewModel.deviceControl.isFlashlightAvailable()
     )
 
     AmbientAiyaraBackground(

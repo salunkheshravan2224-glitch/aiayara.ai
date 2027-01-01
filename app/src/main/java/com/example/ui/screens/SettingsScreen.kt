@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,7 +77,10 @@ data class PermissionStatusSummary(
     val callGranted: Boolean,
     val smsGranted: Boolean,
     val locationGranted: Boolean,
-    val usageAccessGranted: Boolean
+    val usageAccessGranted: Boolean,
+    val speechRecognitionAvailable: Boolean = true,
+    val ttsAvailable: Boolean = true,
+    val flashlightAvailable: Boolean = true
 )
 
 @Composable
@@ -275,17 +279,24 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("wallpaper_dim_slider")
                     )
 
+                    val supportsGpuBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     Text(
-                        text = "Glass Blur (${settings.wallpaperBlurDp.toInt()} dp) · Live blur on Android 12+",
+                        text = if (supportsGpuBlur) {
+                            "Glass Blur (${settings.wallpaperBlurDp.toInt()} dp) · Live GPU blur active"
+                        } else {
+                            "Smooth frost veil active (Android 7–11 compatible)"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Slider(
-                        value = settings.wallpaperBlurDp,
-                        onValueChange = onSetWallpaperBlur,
-                        valueRange = 0f..28f,
-                        modifier = Modifier.testTag("wallpaper_blur_slider")
-                    )
+                    if (supportsGpuBlur) {
+                        Slider(
+                            value = settings.wallpaperBlurDp,
+                            onValueChange = onSetWallpaperBlur,
+                            valueRange = 0f..28f,
+                            modifier = Modifier.testTag("wallpaper_blur_slider")
+                        )
+                    }
                 }
             }
         }
@@ -555,6 +566,32 @@ fun SettingsScreen(
             }
         }
 
+        // Device Compatibility (Android 7.0 – 17+)
+        item {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+            ) {
+                Text("Device Compatibility", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Running on Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · Supports Android 7.0 (API 24) through upcoming releases.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                CompatRow("Speech Recognition", if (permissions.speechRecognitionAvailable) "Available" else "Text fallback", permissions.speechRecognitionAvailable)
+                CompatRow("Voice Synthesis (TTS)", if (permissions.ttsAvailable) "Ready" else "Unavailable", permissions.ttsAvailable)
+                CompatRow("Flashlight Hardware", if (permissions.flashlightAvailable) "Available" else "Not present", permissions.flashlightAvailable)
+                CompatRow(
+                    "Liquid Glass Mode",
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Live GPU Blur" else "Frost Veil Mode",
+                    true
+                )
+            }
+        }
+
         // About AIYARA AI
         item {
             GlassCard(
@@ -587,6 +624,29 @@ fun SettingsScreen(
                 AiPlaceholderNoticeBanner()
             }
         }
+    }
+}
+
+@Composable
+private fun CompatRow(
+    label: String,
+    value: String,
+    active: Boolean
+) {
+    val ext = AiyaraTheme.extended
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (active) ext.success else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

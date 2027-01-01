@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -81,10 +82,17 @@ fun AmbientAiyaraBackground(
     val ext = AiyaraTheme.extended
     if (wallpaperBitmap != null) {
         val imageBitmap = remember(wallpaperBitmap) { wallpaperBitmap.asImageBitmap() }
-        val scrimColor = if (ext.isDark) {
-            Color(0xFF04091B).copy(alpha = wallpaperDim.coerceIn(0f, 0.85f))
+        val supportsHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val effectiveDim = if (supportsHardwareBlur) {
+            wallpaperDim.coerceIn(0f, 0.85f)
         } else {
-            Color(0xFFF2F7FF).copy(alpha = wallpaperDim.coerceIn(0f, 0.85f))
+            // Boost frosted veil slightly on Android 7-11 where GPU RenderEffect blur is unavailable
+            (wallpaperDim + 0.16f).coerceIn(0.16f, 0.88f)
+        }
+        val scrimColor = if (ext.isDark) {
+            Color(0xFF04091B).copy(alpha = effectiveDim)
+        } else {
+            Color(0xFFF2F7FF).copy(alpha = effectiveDim)
         }
         Box(modifier = modifier.fillMaxSize()) {
             Image(
@@ -94,7 +102,7 @@ fun AmbientAiyaraBackground(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
-                        if (wallpaperBlurDp > 0.5f) {
+                        if (supportsHardwareBlur && wallpaperBlurDp > 0.5f) {
                             Modifier.blur(wallpaperBlurDp.dp)
                         } else {
                             Modifier

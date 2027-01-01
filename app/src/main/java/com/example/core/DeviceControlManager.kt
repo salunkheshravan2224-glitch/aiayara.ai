@@ -172,10 +172,18 @@ class DeviceControlManager(private val context: Context) {
 
     fun getBatteryInfo(): BatteryInfo? {
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        val status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(null, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            context.registerReceiver(null, filter)
+        val status = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(null, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                context.registerReceiver(null, filter)
+            }
+        } catch (_: Exception) {
+            try {
+                context.registerReceiver(null, filter)
+            } catch (_: Exception) {
+                null
+            }
         } ?: return null
 
         val level = status.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
@@ -263,33 +271,73 @@ class DeviceControlManager(private val context: Context) {
     }
 
     fun openSettingsScreen(type: String): Pair<Boolean, String> {
-        val (intent, label) = when (type) {
-            "wifi" -> {
+        val candidates: List<Pair<Intent, String>> = when (type) {
+            "wifi" -> buildList {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) to "Wi-Fi & Internet panel"
-                } else {
-                    Intent(Settings.ACTION_WIFI_SETTINGS) to "Wi-Fi settings"
+                    add(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) to "Wi-Fi & Internet panel")
                 }
+                add(Intent(Settings.ACTION_WIFI_SETTINGS) to "Wi-Fi settings")
+                add(Intent(Settings.ACTION_SETTINGS) to "Settings")
             }
-            "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS) to "Bluetooth settings"
-            "display" -> Intent(Settings.ACTION_DISPLAY_SETTINGS) to "Display settings"
-            "sound" -> Intent(Settings.ACTION_SOUND_SETTINGS) to "Sound settings"
-            "battery" -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY) to "Battery settings"
-            "notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            } to "Notification settings"
-            "all_notifications" -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) to "Notification policy settings"
-            "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS) to "App Usage Access settings"
-            "battery_optimization" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) to "Battery optimization settings"
-            "camera" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) to "Camera"
-            else -> Intent(Settings.ACTION_SETTINGS) to "Settings"
+            "bluetooth" -> listOf(
+                Intent(Settings.ACTION_BLUETOOTH_SETTINGS) to "Bluetooth settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
+            "display" -> listOf(
+                Intent(Settings.ACTION_DISPLAY_SETTINGS) to "Display settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
+            "sound" -> listOf(
+                Intent(Settings.ACTION_SOUND_SETTINGS) to "Sound settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
+            "battery" -> listOf(
+                Intent(Intent.ACTION_POWER_USAGE_SUMMARY) to "Battery settings",
+                Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS) to "Battery Saver settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
+            "notifications" -> buildList {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    add(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        } to "Notification settings"
+                    )
+                }
+                add(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    } to "App notification details"
+                )
+                add(Intent(Settings.ACTION_SETTINGS) to "Settings")
+            }
+            "all_notifications" -> listOf(
+                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) to "Notification policy settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
+            "usage" -> listOf(
+                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS) to "App Usage Access settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
+            "battery_optimization" -> listOf(
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS) to "Battery optimization settings",
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                } to "App info settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
+            "camera" -> listOf(
+                Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) to "Camera",
+                Intent(MediaStore.ACTION_IMAGE_CAPTURE) to "Camera"
+            )
+            else -> listOf(Intent(Settings.ACTION_SETTINGS) to "Settings")
         }
 
-        val result = launchIntent(intent, label)
-        if (!result.first && type == "wifi") {
-            return launchIntent(Intent(Settings.ACTION_WIFI_SETTINGS), "Wi-Fi settings")
+        for ((intent, label) in candidates) {
+            val result = launchIntent(intent, label)
+            if (result.first) return result
         }
-        return result
+        return false to "Couldn't open that system screen on this device."
     }
 
     fun openNotificationsShade(): Pair<Boolean, String> {

@@ -100,7 +100,12 @@ class WakeWordService : Service() {
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+        } catch (_: Exception) {
+            // Gracefully stop if Android 14+ blocks background microphone FGS start
+            stopSelf()
+        }
     }
 
     private fun startWakeListeningLoop() {
@@ -211,6 +216,11 @@ class WakeWordService : Service() {
                 val intent = Intent(context, WakeWordService::class.java)
                 ContextCompat.startForegroundService(context, intent)
                 true
+            } catch (_: SecurityException) {
+                false
+            } catch (_: IllegalStateException) {
+                // Covers ForegroundServiceStartNotAllowedException on API 31+
+                false
             } catch (_: Exception) {
                 false
             }
