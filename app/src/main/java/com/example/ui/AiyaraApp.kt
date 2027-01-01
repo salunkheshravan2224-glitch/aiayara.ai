@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.PendingSensitiveAction
 import com.example.service.AiyaraAccessibilityService
+import com.example.service.AiyaraNotificationListenerService
 import com.example.service.FloatingAssistantService
 import com.example.ui.components.AmbientAiyaraBackground
 import com.example.ui.components.SensitiveActionConfirmDialog
@@ -113,6 +114,7 @@ fun AiyaraApp(
     val wallpaperBitmap by viewModel.wallpaperBitmap.collectAsStateWithLifecycle()
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
     val isAccessibilityConnected by AiyaraAccessibilityService.isConnected.collectAsStateWithLifecycle()
+    val isNotificationReaderConnected by AiyaraNotificationListenerService.isConnected.collectAsStateWithLifecycle()
     val isFloatingBubbleRunning by FloatingAssistantService.isRunning.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(AiyaraTab.ASSISTANT) }
@@ -215,7 +217,7 @@ fun AiyaraApp(
 
     val sttAvailable by viewModel.speechManager.sttAvailable.collectAsStateWithLifecycle()
     val ttsAvailable by viewModel.speechManager.ttsAvailable.collectAsStateWithLifecycle()
-    val permissionsSummary = remember(resumeTick, isAccessibilityConnected, sttAvailable, ttsAvailable) {
+    val permissionsSummary = remember(resumeTick, isAccessibilityConnected, isNotificationReaderConnected, sttAvailable, ttsAvailable) {
         PermissionStatusSummary(
             micGranted = viewModel.deviceControl.hasMicPermission(),
             notificationsGranted = viewModel.deviceControl.hasNotificationPermission(),
@@ -227,6 +229,7 @@ fun AiyaraApp(
             answerCallsGranted = viewModel.deviceControl.hasAnswerCallsPermission(),
             overlayGranted = viewModel.deviceControl.canDrawOverlays(),
             accessibilityEnabled = isAccessibilityConnected,
+            notificationReaderEnabled = isNotificationReaderConnected,
             speechRecognitionAvailable = sttAvailable,
             ttsAvailable = ttsAvailable,
             flashlightAvailable = viewModel.deviceControl.isFlashlightAvailable()
@@ -336,6 +339,7 @@ fun AiyaraApp(
                             },
                             onOpenOverlaySettings = { viewModel.openSettingsScreen("overlay") },
                             onOpenAccessibilitySettings = { viewModel.openSettingsScreen("accessibility") },
+                            onOpenNotificationReader = { viewModel.openSettingsScreen("notification_listener") },
                             onOpenBatteryOptimization = { viewModel.openSettingsScreen("battery_optimization") },
                             onOpenUsageAccess = { viewModel.openSettingsScreen("usage") }
                         )

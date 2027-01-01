@@ -87,6 +87,7 @@ data class PermissionStatusSummary(
     val answerCallsGranted: Boolean = false,
     val overlayGranted: Boolean = false,
     val accessibilityEnabled: Boolean = false,
+    val notificationReaderEnabled: Boolean = false,
     val speechRecognitionAvailable: Boolean = true,
     val ttsAvailable: Boolean = true,
     val flashlightAvailable: Boolean = true
@@ -123,6 +124,7 @@ fun SettingsScreen(
     onRequestAnswerCallsPermission: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
+    onOpenNotificationReader: () -> Unit,
     onOpenBatteryOptimization: () -> Unit,
     onOpenUsageAccess: () -> Unit,
     modifier: Modifier = Modifier
@@ -714,10 +716,11 @@ fun SettingsScreen(
                 PermissionRow("Coarse Location (Weather)", permissions.locationGranted)
                 PermissionRow("Floating Overlay Bubble", permissions.overlayGranted, onGrant = onOpenOverlaySettings, actionLabel = "Enable")
                 PermissionRow("Accessibility Automation", permissions.accessibilityEnabled, onGrant = onOpenAccessibilitySettings, actionLabel = "Enable")
+                PermissionRow("Notification Reader (optional)", permissions.notificationReaderEnabled, onGrant = onOpenNotificationReader, actionLabel = "Enable")
                 PermissionRow("App Usage Access", permissions.usageAccessGranted, onGrant = onOpenUsageAccess)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Android Limitations: Full device power-off and power-on cannot be performed by third-party apps. Sensitive actions (calls, SMS, WhatsApp send) always ask for confirmation first.",
+                    text = "Android Restrictions: Continuous microphone listening requires an ongoing notification and may be paused by battery saver. Full power-off/on is blocked by Android, and lock-screen actions respect your device security. Use the orb, floating bubble, or default assistant gesture anytime as a manual fallback.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

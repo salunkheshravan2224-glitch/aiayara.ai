@@ -5,6 +5,7 @@ import com.example.data.model.AssistantLanguage
 import com.example.data.model.PendingSensitiveAction
 import com.example.data.remote.WeatherRepository
 import com.example.service.AiyaraAccessibilityService
+import com.example.service.AiyaraNotificationListenerService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -488,6 +489,37 @@ class IntentParser(
         if (containsAny(lower, "camera", "कॅमेरा", "कैमरा")) {
             val (ok, msg) = deviceControl.openCameraWithLens(front = null)
             return ActionExecutionResult(ok, msg, "Camera")
+        }
+        if (containsAny(lower, "read notification", "read my notification", "any notification", "new notification", "what are my notification", "माझे नोटिफिकेशन वाच", "नोटिफिकेशन वाच", "मेरी नोटिफिकेशन पढ़ो", "नोटिफिकेशन पढ़ो")) {
+            val notifs = AiyaraNotificationListenerService.recentNotifications.value
+            val enabled = AiyaraNotificationListenerService.isConnected.value
+            return if (!enabled) {
+                deviceControl.openSettingsScreen("notification_listener")
+                val reply = when (language) {
+                    AssistantLanguage.MARATHI -> "नोटिफिकेशन वाचण्यासाठी कृपया Android सेटिंग्जमध्ये AIYARA Notification Reader ला परवानगी द्या."
+                    AssistantLanguage.HINDI -> "नोटिफिकेशन पढ़ने के लिए कृपया Android सेटिंग्स में AIYARA Notification Reader को अनुमति दें।"
+                    else -> "Please enable AIYARA Notification Reader in Notification Access settings so I can read your notifications."
+                }
+                ActionExecutionResult(false, reply, "Notifications")
+            } else if (notifs.isEmpty()) {
+                val reply = when (language) {
+                    AssistantLanguage.MARATHI -> "सध्या कोणतेही नवीन नोटिफिकेशन नाहीत."
+                    AssistantLanguage.HINDI -> "अभी कोई नई नोटिफिकेशन नहीं है।"
+                    else -> "You have no active notifications right now."
+                }
+                ActionExecutionResult(true, reply, "Notifications")
+            } else {
+                val summary = notifs.take(5).joinToString(". ") { n ->
+                    val body = if (n.text.isNotBlank()) ": ${n.text}" else ""
+                    "From ${n.appLabel}, ${n.title}$body"
+                }
+                val reply = when (language) {
+                    AssistantLanguage.MARATHI -> "तुमच्याकडे ${notifs.size} नोटिफिकेशन आहेत. $summary"
+                    AssistantLanguage.HINDI -> "आपके पास ${notifs.size} नोटिफिकेशन हैं। $summary"
+                    else -> "You have ${notifs.size} notification${if (notifs.size == 1) "" else "s"}. $summary"
+                }
+                ActionExecutionResult(true, reply, "Notifications")
+            }
         }
         if (containsAny(lower, "notification", "नोटिफिकेशन", "सूचना")) {
             val (ok, msg) = deviceControl.openNotificationsShade()

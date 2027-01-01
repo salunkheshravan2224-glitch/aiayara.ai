@@ -1,12 +1,14 @@
 package com.example.service
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -228,11 +230,18 @@ class WakeWordService : Service() {
                 p.contains("ऐयारा")
         }
         if (detected) {
-            val wakeIntent = Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(EXTRA_WAKE_TRIGGERED, true)
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            val isLocked = km?.isKeyguardLocked == true
+            val triggeredOverlay = !isLocked &&
+                Settings.canDrawOverlays(this) &&
+                FloatingAssistantService.wakeAndListen(this)
+            if (!triggeredOverlay) {
+                val wakeIntent = Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    putExtra(EXTRA_WAKE_TRIGGERED, true)
+                }
+                startActivity(wakeIntent)
             }
-            startActivity(wakeIntent)
             scheduleRestart(3500L)
             return true
         }

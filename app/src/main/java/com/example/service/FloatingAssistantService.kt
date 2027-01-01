@@ -76,6 +76,12 @@ class FloatingAssistantService : Service() {
             showFloatingBubble()
         }
         _isRunning.value = true
+        if (intent?.action == ACTION_WAKE_LISTEN) {
+            if (panelView == null) {
+                showCommandPanel()
+            }
+            startOverlaySpeech()
+        }
         return START_STICKY
     }
 
@@ -673,6 +679,7 @@ class FloatingAssistantService : Service() {
         const val CHANNEL_ID = "aiyara_floating_overlay"
         const val NOTIFICATION_ID = 4205
         const val ACTION_STOP = "com.example.action.STOP_FLOATING_OVERLAY"
+        const val ACTION_WAKE_LISTEN = "com.example.action.WAKE_LISTEN_OVERLAY"
         const val EXTRA_VOICE_COMMAND = "extra_overlay_voice_command"
         const val STATE_IDLE = "idle"
         const val STATE_LISTENING = "listening"
@@ -686,6 +693,19 @@ class FloatingAssistantService : Service() {
             if (!Settings.canDrawOverlays(context)) return false
             return try {
                 context.startService(Intent(context, FloatingAssistantService::class.java))
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        fun wakeAndListen(context: Context): Boolean {
+            if (!Settings.canDrawOverlays(context)) return false
+            return try {
+                val intent = Intent(context, FloatingAssistantService::class.java).apply {
+                    action = ACTION_WAKE_LISTEN
+                }
+                context.startService(intent)
                 true
             } catch (_: Exception) {
                 false

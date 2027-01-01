@@ -349,6 +349,10 @@ class DeviceControlManager(private val context: Context) {
                 Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS) to "Default apps settings",
                 Intent(Settings.ACTION_SETTINGS) to "Settings"
             )
+            "notification_listener" -> listOf(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) to "Notification Access settings",
+                Intent(Settings.ACTION_SETTINGS) to "Settings"
+            )
             else -> listOf(Intent(Settings.ACTION_SETTINGS) to "Settings")
         }
 
