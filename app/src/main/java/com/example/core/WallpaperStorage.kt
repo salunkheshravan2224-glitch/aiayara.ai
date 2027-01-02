@@ -20,7 +20,7 @@ import kotlin.math.max
 object WallpaperStorage {
 
     private const val FILE_NAME = "aiyara_wallpaper.jpg"
-    private const val MAX_DIMENSION_PX = 1920
+    private const val MAX_DIMENSION_PX = 2560
 
     suspend fun saveFromUri(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         try {
@@ -32,7 +32,7 @@ object WallpaperStorage {
 
             val largest = max(bounds.outWidth, bounds.outHeight)
             var sampleSize = 1
-            while (largest / sampleSize > MAX_DIMENSION_PX) {
+            while (largest / (sampleSize * 2) >= MAX_DIMENSION_PX) {
                 sampleSize *= 2
             }
 
@@ -67,7 +67,7 @@ object WallpaperStorage {
             val transformed = transformBitmap(rawBitmap, MAX_DIMENSION_PX, rotationDegrees)
             val targetFile = File(context.filesDir, FILE_NAME)
             FileOutputStream(targetFile).use { out ->
-                transformed.compress(Bitmap.CompressFormat.JPEG, 86, out)
+                transformed.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
             if (transformed !== rawBitmap) rawBitmap.recycle()
             transformed.recycle()

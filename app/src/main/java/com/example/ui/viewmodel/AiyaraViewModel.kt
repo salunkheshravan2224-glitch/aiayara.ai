@@ -758,7 +758,7 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                     val bmp = WallpaperStorage.loadBitmap(path)
                     _wallpaperBitmap.value = bmp
                     settingsRepo.setWallpaperPath(path)
-                    settingsRepo.setWallpaperDim(0.06f)
+                    settingsRepo.setWallpaperDim(0f)
                     settingsRepo.setWallpaperBlurDp(0f)
                     _statusBanner.value = "Wallpaper updated."
                 },

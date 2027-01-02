@@ -33,6 +33,7 @@ class SettingsRepository(private val context: Context) {
         val WALLPAPER_PATH = stringPreferencesKey("wallpaper_path")
         val WALLPAPER_DIM = floatPreferencesKey("wallpaper_dim")
         val WALLPAPER_BLUR_DP = floatPreferencesKey("wallpaper_blur_dp")
+        val WALLPAPER_SHARP_V2 = booleanPreferencesKey("wallpaper_sharp_v2")
     }
 
     val settingsFlow: Flow<AppSettings> = context.aiyaraDataStore.data.map { prefs ->
@@ -49,8 +50,16 @@ class SettingsRepository(private val context: Context) {
             isMicMuted = prefs[Keys.MIC_MUTED] ?: false,
             weatherCity = prefs[Keys.WEATHER_CITY]?.takeIf { it.isNotBlank() } ?: "Pune",
             wallpaperPath = prefs[Keys.WALLPAPER_PATH] ?: "",
-            wallpaperDim = (prefs[Keys.WALLPAPER_DIM] ?: 0.06f).coerceIn(0f, 0.80f),
-            wallpaperBlurDp = (prefs[Keys.WALLPAPER_BLUR_DP] ?: 0f).coerceIn(0f, 28f)
+            wallpaperDim = if (prefs[Keys.WALLPAPER_SHARP_V2] == true) {
+                (prefs[Keys.WALLPAPER_DIM] ?: 0f).coerceIn(0f, 0.80f)
+            } else {
+                0f
+            },
+            wallpaperBlurDp = if (prefs[Keys.WALLPAPER_SHARP_V2] == true) {
+                (prefs[Keys.WALLPAPER_BLUR_DP] ?: 0f).coerceIn(0f, 28f)
+            } else {
+                0f
+            }
         )
     }
 
@@ -98,10 +107,16 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setWallpaperDim(dim: Float) {
-        context.aiyaraDataStore.edit { it[Keys.WALLPAPER_DIM] = dim.coerceIn(0f, 0.80f) }
+        context.aiyaraDataStore.edit {
+            it[Keys.WALLPAPER_SHARP_V2] = true
+            it[Keys.WALLPAPER_DIM] = dim.coerceIn(0f, 0.80f)
+        }
     }
 
     suspend fun setWallpaperBlurDp(blurDp: Float) {
-        context.aiyaraDataStore.edit { it[Keys.WALLPAPER_BLUR_DP] = blurDp.coerceIn(0f, 28f) }
+        context.aiyaraDataStore.edit {
+            it[Keys.WALLPAPER_SHARP_V2] = true
+            it[Keys.WALLPAPER_BLUR_DP] = blurDp.coerceIn(0f, 28f)
+        }
     }
 }

@@ -357,13 +357,31 @@ fun SettingsScreen(
 
                 if (wallpaperBitmap != null) {
                     Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Wallpaper Dim & Glass Frost (${(settings.wallpaperDim * 100).toInt()}%)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (settings.wallpaperDim > 0.01f || settings.wallpaperBlurDp > 0.5f) {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    onSetWallpaperDim(0f)
+                                    onSetWallpaperBlur(0f)
+                                },
+                                modifier = Modifier.testTag("reset_wallpaper_sharp_button")
+                            ) {
+                                Text("Sharp (0%)")
+                            }
+                        }
+                    }
                     Text(
-                        text = "Wallpaper Dim & Glass Frost (${(settings.wallpaperDim * 100).toInt()}%)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "Lower for a crystal-clear photo, raise for stronger card contrast.",
+                        text = "0% keeps your gallery photo crystal sharp with no blur.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -379,7 +397,7 @@ fun SettingsScreen(
                         text = if (supportsGpuBlur) {
                             "Wallpaper Blur (${settings.wallpaperBlurDp.toInt()} dp) · Live GPU blur"
                         } else {
-                            "Neutral dim veil active (Android 7–11 compatible)"
+                            "Sharp photo mode active (Android 7–11 compatible)"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

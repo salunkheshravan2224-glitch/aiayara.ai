@@ -93,31 +93,31 @@ fun AmbientAiyaraBackground(
         } else {
             Color.White.copy(alpha = effectiveDim)
         }
-        // Crystal-clear neutral liquid glass that scales smoothly with Wallpaper Dim
+        // Ultra-clear neutral liquid glass that scales cleanly with Wallpaper Dim (0% = crisp transparent photo)
         val wallpaperExtendedColors = remember(ext, effectiveDim) {
             if (ext.isDark) {
                 ext.copy(
                     isCustomWallpaper = true,
-                    glassSurface = Color.Black.copy(alpha = (0.14f + effectiveDim * 0.55f).coerceIn(0.14f, 0.65f)),
-                    glassSurfaceHighlight = Color.White.copy(alpha = 0.08f),
-                    glassBorder = Color.White.copy(alpha = 0.30f),
-                    glassRimTop = Color.White.copy(alpha = 0.58f),
+                    glassSurface = Color.Black.copy(alpha = (0.08f + effectiveDim * 0.62f).coerceIn(0.08f, 0.65f)),
+                    glassSurfaceHighlight = Color.Black.copy(alpha = (0.04f + effectiveDim * 0.45f).coerceIn(0.04f, 0.50f)),
+                    glassBorder = Color.White.copy(alpha = 0.28f),
+                    glassRimTop = Color.White.copy(alpha = 0.48f),
                     glassRimBottom = Color.White.copy(alpha = 0.14f),
-                    glassNavFill = Color.Black.copy(alpha = (0.20f + effectiveDim * 0.55f).coerceIn(0.20f, 0.72f)),
-                    glassActivePill = Color.White.copy(alpha = 0.22f),
-                    glassSheen = Color.White.copy(alpha = 0.10f)
+                    glassNavFill = Color.Black.copy(alpha = (0.16f + effectiveDim * 0.60f).coerceIn(0.16f, 0.72f)),
+                    glassActivePill = Color.White.copy(alpha = 0.20f),
+                    glassSheen = Color.Transparent
                 )
             } else {
                 ext.copy(
                     isCustomWallpaper = true,
-                    glassSurface = Color.White.copy(alpha = (0.18f + effectiveDim * 0.60f).coerceIn(0.18f, 0.74f)),
-                    glassSurfaceHighlight = Color.White.copy(alpha = (0.24f + effectiveDim * 0.52f).coerceIn(0.24f, 0.78f)),
-                    glassBorder = Color.White.copy(alpha = 0.62f),
-                    glassRimTop = Color.White.copy(alpha = 0.85f),
-                    glassRimBottom = Color.White.copy(alpha = 0.28f),
-                    glassNavFill = Color.White.copy(alpha = (0.26f + effectiveDim * 0.60f).coerceIn(0.26f, 0.80f)),
+                    glassSurface = Color.White.copy(alpha = (0.10f + effectiveDim * 0.68f).coerceIn(0.10f, 0.74f)),
+                    glassSurfaceHighlight = Color.White.copy(alpha = (0.12f + effectiveDim * 0.62f).coerceIn(0.12f, 0.78f)),
+                    glassBorder = Color.White.copy(alpha = 0.55f),
+                    glassRimTop = Color.White.copy(alpha = 0.78f),
+                    glassRimBottom = Color.White.copy(alpha = 0.24f),
+                    glassNavFill = Color.White.copy(alpha = (0.20f + effectiveDim * 0.64f).coerceIn(0.20f, 0.80f)),
                     glassActivePill = Color.Black.copy(alpha = 0.12f),
-                    glassSheen = Color.White.copy(alpha = 0.20f)
+                    glassSheen = Color.Transparent
                 )
             }
         }
@@ -343,19 +343,21 @@ fun GlassCard(
             )
             .drawWithContent {
                 drawContent()
-                // Glossy liquid reflection across the upper curve
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            ext.glassSheen,
-                            Color.Transparent
+                if (!ext.isCustomWallpaper) {
+                    // Glossy liquid reflection across the upper curve on default Aurora glass
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                ext.glassSheen,
+                                Color.Transparent
+                            ),
+                            startY = 0f,
+                            endY = size.height * 0.36f
                         ),
-                        startY = 0f,
-                        endY = size.height * 0.36f
-                    ),
-                    size = Size(size.width, size.height * 0.42f),
-                    cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-                )
+                        size = Size(size.width, size.height * 0.42f),
+                        cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
+                    )
+                }
             }
             .border(width = 1.dp, brush = rimBrush, shape = shape)
     ) {
