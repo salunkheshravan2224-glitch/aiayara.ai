@@ -35,6 +35,7 @@ class SettingsRepository(private val context: Context) {
         val WALLPAPER_DIM = floatPreferencesKey("wallpaper_dim")
         val WALLPAPER_BLUR_DP = floatPreferencesKey("wallpaper_blur_dp")
         val WALLPAPER_SHARP_V2 = booleanPreferencesKey("wallpaper_sharp_v2")
+        val WALLPAPER_FIT_CROP = booleanPreferencesKey("wallpaper_fit_crop")
     }
 
     val settingsFlow: Flow<AppSettings> = context.aiyaraDataStore.data.map { prefs ->
@@ -61,7 +62,8 @@ class SettingsRepository(private val context: Context) {
                 (prefs[Keys.WALLPAPER_BLUR_DP] ?: 0f).coerceIn(0f, 28f)
             } else {
                 0f
-            }
+            },
+            wallpaperFitCrop = prefs[Keys.WALLPAPER_FIT_CROP] ?: true
         )
     }
 
@@ -124,5 +126,9 @@ class SettingsRepository(private val context: Context) {
             it[Keys.WALLPAPER_SHARP_V2] = true
             it[Keys.WALLPAPER_BLUR_DP] = blurDp.coerceIn(0f, 28f)
         }
+    }
+
+    suspend fun setWallpaperFitCrop(fitCrop: Boolean) {
+        context.aiyaraDataStore.edit { it[Keys.WALLPAPER_FIT_CROP] = fitCrop }
     }
 }

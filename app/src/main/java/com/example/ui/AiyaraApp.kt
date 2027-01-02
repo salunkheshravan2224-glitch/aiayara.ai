@@ -66,6 +66,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import com.example.core.WallpaperStorage
 import com.example.data.model.PendingSensitiveAction
 import com.example.service.AiyaraAccessibilityService
 import com.example.service.AiyaraNotificationListenerService
@@ -182,16 +185,45 @@ fun AiyaraApp(
         )
     }
 
+    val appContext = LocalContext.current
+    var pendingCameraUri by remember { mutableStateOf<android.net.Uri?>(null) }
+
     val wallpaperPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let { viewModel.setWallpaperFromUri(it) }
     }
 
+    val wallpaperCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { captured ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (captured && uri != null) {
+            viewModel.setWallpaperFromUri(uri)
+        }
+    }
+
     val openWallpaperPicker: () -> Unit = {
         wallpaperPickerLauncher.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
+    }
+
+    val openWallpaperCamera: () -> Unit = {
+        try {
+            val file = WallpaperStorage.createCameraCaptureFile(appContext)
+            val uri = FileProvider.getUriForFile(
+                appContext,
+                "${appContext.packageName}.fileprovider",
+                file
+            )
+            pendingCameraUri = uri
+            wallpaperCameraLauncher.launch(uri)
+        } catch (_: Exception) {
+            pendingCameraUri = null
+            viewModel.reportStatus("Couldn't open camera on this device.")
+        }
     }
 
     val handleMicClick: () -> Unit = {
@@ -240,7 +272,8 @@ fun AiyaraApp(
     AmbientAiyaraBackground(
         wallpaperBitmap = wallpaperBitmap,
         wallpaperDim = settings.wallpaperDim,
-        wallpaperBlurDp = settings.wallpaperBlurDp
+        wallpaperBlurDp = settings.wallpaperBlurDp,
+        wallpaperFitCrop = settings.wallpaperFitCrop
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
@@ -314,6 +347,9 @@ fun AiyaraApp(
                             onSignOut = onSignOut,
                             onSelectTheme = viewModel::setThemeMode,
                             onPickWallpaper = openWallpaperPicker,
+                            onTakeWallpaperPhoto = openWallpaperCamera,
+                            onSelectWallpaperPreset = viewModel::setWallpaperFromPreset,
+                            onSetWallpaperFitCrop = viewModel::setWallpaperFitCrop,
                             onResetWallpaper = viewModel::clearWallpaper,
                             onSetWallpaperDim = viewModel::setWallpaperDim,
                             onSetWallpaperBlur = viewModel::setWallpaperBlurDp,

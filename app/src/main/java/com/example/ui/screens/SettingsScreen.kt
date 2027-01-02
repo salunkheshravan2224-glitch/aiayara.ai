@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Restore
@@ -66,7 +67,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
+import com.example.core.WallpaperPreset
 import com.example.data.model.AppSettings
 import com.example.data.model.AssistantLanguage
 import com.example.data.model.VoiceOption
@@ -107,6 +110,9 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onPickWallpaper: () -> Unit,
+    onTakeWallpaperPhoto: () -> Unit,
+    onSelectWallpaperPreset: (WallpaperPreset) -> Unit,
+    onSetWallpaperFitCrop: (Boolean) -> Unit,
     onResetWallpaper: () -> Unit,
     onSetWallpaperDim: (Float) -> Unit,
     onSetWallpaperBlur: (Float) -> Unit,
@@ -288,26 +294,36 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Set any photo behind the translucent liquid glass panels using Android's private Photo Picker.",
+                    text = "Pick from Gallery, snap a fresh photo with Camera, or choose a built-in liquid theme behind the glass.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
+                // Live miniature preview showing a glass chip sitting directly over the selected wallpaper
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val previewShape = RoundedCornerShape(16.dp)
+                    val previewShape = RoundedCornerShape(18.dp)
                     Box(
                         modifier = Modifier
-                            .size(width = 64.dp, height = 84.dp)
+                            .size(width = 86.dp, height = 114.dp)
                             .clip(previewShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(ext.orbCyan, ext.orbBlue, ext.orbViolet)
-                                )
+                            .then(
+                                if (wallpaperBitmap != null) {
+                                    Modifier.background(
+                                        if (ext.isDark) androidx.compose.ui.graphics.Color.Black
+                                        else androidx.compose.ui.graphics.Color.White
+                                    )
+                                } else {
+                                    Modifier.background(
+                                        Brush.linearGradient(
+                                            colors = listOf(ext.orbCyan, ext.orbBlue, ext.orbViolet)
+                                        )
+                                    )
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -316,14 +332,24 @@ fun SettingsScreen(
                             Image(
                                 bitmap = previewBmp,
                                 contentDescription = "Selected wallpaper preview",
-                                contentScale = ContentScale.Crop,
+                                contentScale = if (settings.wallpaperFitCrop) ContentScale.Crop else ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
-                        } else {
+                        }
+                        // Simulated liquid glass pill on top of the preview
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 8.dp, vertical = 10.dp)
+                                .fillMaxWidth()
+                                .liquidGlassSurface(cornerRadius = 10.dp, isHighlighted = false)
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = "Aurora",
+                                text = if (wallpaperBitmap == null) "Aurora" else "Glass",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = androidx.compose.ui.graphics.Color.White
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -340,7 +366,17 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Rounded.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (wallpaperBitmap == null) "Choose Wallpaper" else "Change Wallpaper")
+                            Text("From Gallery")
+                        }
+                        OutlinedButton(
+                            onClick = onTakeWallpaperPhoto,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("camera_wallpaper_button")
+                        ) {
+                            Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Take Photo")
                         }
                         if (wallpaperBitmap != null) {
                             OutlinedButton(
@@ -349,15 +385,90 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .testTag("reset_wallpaper_button")
                             ) {
-                                Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Reset Default")
+                                Text("Reset Aurora")
                             }
                         }
                     }
                 }
 
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Built-in Liquid Themes",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WallpaperPreset.entries.forEach { preset ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onSelectWallpaperPreset(preset) }
+                                .testTag("wallpaper_preset_${preset.id}")
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(
+                                                androidx.compose.ui.graphics.Color(preset.glowA),
+                                                androidx.compose.ui.graphics.Color(preset.midColor),
+                                                androidx.compose.ui.graphics.Color(preset.glowB)
+                                            )
+                                        )
+                                    )
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 if (wallpaperBitmap != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val fitOptions = listOf(true to "Fill (Crop)", false to "Fit (Full)")
+                        fitOptions.forEach { (isCrop, label) ->
+                            val selected = settings.wallpaperFitCrop == isCrop
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .liquidGlassSurface(cornerRadius = 14.dp, isHighlighted = selected)
+                                    .testTag(if (isCrop) "wallpaper_fill_crop" else "wallpaper_fit_full")
+                                    .clickable { onSetWallpaperFitCrop(isCrop) }
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp)
+                                )
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -830,6 +941,11 @@ fun SettingsScreen(
                             stringResource(R.string.app_tagline),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

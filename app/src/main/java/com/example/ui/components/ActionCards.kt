@@ -80,6 +80,7 @@ fun AmbientAiyaraBackground(
     wallpaperBitmap: Bitmap? = null,
     wallpaperDim: Float = 0.36f,
     wallpaperBlurDp: Float = 12f,
+    wallpaperFitCrop: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val ext = AiyaraTheme.extended
@@ -121,11 +122,12 @@ fun AmbientAiyaraBackground(
                 )
             }
         }
-        Box(modifier = modifier.fillMaxSize()) {
+        val backingColor = if (ext.isDark) Color.Black else Color.White
+        Box(modifier = modifier.fillMaxSize().background(backingColor)) {
             Image(
                 bitmap = imageBitmap,
                 contentDescription = "Custom wallpaper background",
-                contentScale = ContentScale.Crop,
+                contentScale = if (wallpaperFitCrop) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(

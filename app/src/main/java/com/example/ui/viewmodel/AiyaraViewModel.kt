@@ -773,6 +773,30 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setWallpaperFromPreset(preset: com.example.core.WallpaperPreset) {
+        viewModelScope.launch {
+            val saved = WallpaperStorage.saveFromPreset(context, preset)
+            saved.fold(
+                onSuccess = { path ->
+                    val bmp = WallpaperStorage.loadBitmap(path)
+                    _wallpaperBitmap.value = bmp
+                    settingsRepo.setWallpaperPath(path)
+                    settingsRepo.setWallpaperDim(0f)
+                    settingsRepo.setWallpaperBlurDp(0f)
+                    settingsRepo.setWallpaperFitCrop(true)
+                    _statusBanner.value = "Applied ${preset.label} wallpaper behind liquid glass."
+                },
+                onFailure = { e ->
+                    _statusBanner.value = "Could not apply preset: ${e.localizedMessage ?: "error"}."
+                }
+            )
+        }
+    }
+
+    fun setWallpaperFitCrop(fitCrop: Boolean) {
+        viewModelScope.launch { settingsRepo.setWallpaperFitCrop(fitCrop) }
+    }
+
     fun clearWallpaper() {
         viewModelScope.launch {
             WallpaperStorage.clear(context)

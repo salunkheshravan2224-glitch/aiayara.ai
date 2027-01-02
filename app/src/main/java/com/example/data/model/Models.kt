@@ -62,7 +62,8 @@ data class AppSettings(
     val weatherCity: String = "Pune",
     val wallpaperPath: String = "",
     val wallpaperDim: Float = 0f,
-    val wallpaperBlurDp: Float = 0f
+    val wallpaperBlurDp: Float = 0f,
+    val wallpaperFitCrop: Boolean = true
 )
 
 data class VoiceOption(
