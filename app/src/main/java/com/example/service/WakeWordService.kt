@@ -25,17 +25,38 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.local.SettingsRepository
+import com.example.data.model.AssistantLanguage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 class WakeWordService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var recognizer: SpeechRecognizer? = null
+    private var preferredLanguage: AssistantLanguage = AssistantLanguage.AUTO
     private var isRunning = false
     private var isRestartScheduled = false
     private var isTemporarilyPaused = false
+    private var partialWakePending = false
+
+    override fun onCreate() {
+        super.onCreate()
+        val settingsRepo = SettingsRepository(applicationContext)
+        serviceScope.launch {
+            settingsRepo.settingsFlow.collect { s ->
+                preferredLanguage = s.selectedLanguage
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -198,31 +219,67 @@ class WakeWordService : Service() {
                         override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
                         override fun onError(error: Int) {
+                            partialWakePending = false
+                            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                            val screenOn = pm?.isInteractive != false
                             val delayMs = when (error) {
-                                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 2500L
+                                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> if (screenOn) 2500L else 8000L
                                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                                     stopSelf()
                                     return
                                 }
-                                else -> 1600L
+                                else -> if (screenOn) 1400L else 5000L
                             }
                             scheduleRestart(delayMs)
                         }
 
                         override fun onPartialResults(partialResults: Bundle?) {
-                            checkMatches(partialResults)
+                            if (partialWakePending) return
+                            val hit = extractWakeMatch(partialResults) ?: return
+                            if (hit.second.length >= 3) {
+                                // Already captured a trailing command — trigger immediately
+                                partialWakePending = true
+                                triggerWake(hit.second)
+                            } else {
+                                // Wait briefly for onResults so "Hey AIYARA open YouTube" isn't split
+                                partialWakePending = true
+                                handler.postDelayed({
+                                    if (partialWakePending) {
+                                        partialWakePending = false
+                                        triggerWake(null)
+                                    }
+                                }, 950L)
+                            }
                         }
 
                         override fun onResults(results: Bundle?) {
-                            if (!checkMatches(results)) {
-                                scheduleRestart(900L)
+                            val wasPartialPending = partialWakePending
+                            partialWakePending = false
+                            val hit = extractWakeMatch(results)
+                            if (hit != null) {
+                                triggerWake(hit.second.takeIf { it.length >= 3 })
+                            } else if (wasPartialPending) {
+                                triggerWake(null)
+                            } else {
+                                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                                val screenOn = pm?.isInteractive != false
+                                scheduleRestart(if (screenOn) 750L else 4500L)
                             }
                         }
                     })
                 }
+                val localeTag = when (preferredLanguage) {
+                    AssistantLanguage.MARATHI -> "mr-IN"
+                    AssistantLanguage.HINDI -> "hi-IN"
+                    AssistantLanguage.ENGLISH -> "en-IN"
+                    AssistantLanguage.AUTO -> Locale.getDefault().toLanguageTag().ifBlank { "en-IN" }
+                }
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                     putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
                 }
                 recognizer?.startListening(intent)
@@ -232,45 +289,51 @@ class WakeWordService : Service() {
         }
     }
 
-    private fun checkMatches(bundle: Bundle?): Boolean {
+    private fun extractWakeMatch(bundle: Bundle?): Pair<String, String>? {
         val matches = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-        val detected = matches.any { phrase ->
-            val p = phrase.lowercase()
-            p.contains("hey aiyara") ||
-                p.contains("hi aiyara") ||
-                p.contains("hello aiyara") ||
-                p.contains("aiyara") ||
-                p.contains("अयारा") ||
-                p.contains("ऐयारा")
-        }
-        if (detected) {
-            val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-            val isLocked = km?.isKeyguardLocked == true
-            val isScreenOn = pm?.isInteractive != false
-            val triggeredOverlay = isScreenOn &&
-                !isLocked &&
-                Settings.canDrawOverlays(this) &&
-                FloatingAssistantService.wakeAndListen(this)
-            if (!triggeredOverlay) {
-                val wakeIntent = Intent(this, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    putExtra(EXTRA_WAKE_TRIGGERED, true)
-                }
-                val launched = try {
-                    startActivity(wakeIntent)
-                    true
-                } catch (_: Exception) {
-                    false
-                }
-                if (!launched || !isScreenOn || isLocked) {
-                    postWakeFallbackNotification(wakeIntent)
-                }
+        for (phrase in matches) {
+            val match = WAKE_PHRASE_REGEX.find(phrase)
+            if (match != null) {
+                val trailing = phrase.substring(match.range.last + 1)
+                    .trim(' ', ',', '.', '!', '?', ':', '-')
+                return phrase to trailing
             }
-            scheduleRestart(3500L)
-            return true
         }
-        return false
+        return null
+    }
+
+    private fun triggerWake(initialCommand: String?) {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val isLocked = km?.isKeyguardLocked == true
+        val isScreenOn = pm?.isInteractive != false
+        val triggeredOverlay = isScreenOn &&
+            !isLocked &&
+            Settings.canDrawOverlays(this) &&
+            FloatingAssistantService.wakeAndListen(this, initialCommand)
+        if (triggeredOverlay) {
+            // Pause immediately so FloatingAssistantService gets clean mic access
+            isTemporarilyPaused = true
+            pauseRecognition()
+            return
+        }
+        val wakeIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_WAKE_TRIGGERED, true)
+            if (!initialCommand.isNullOrBlank()) {
+                putExtra(FloatingAssistantService.EXTRA_VOICE_COMMAND, initialCommand)
+            }
+        }
+        val launched = try {
+            startActivity(wakeIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (!launched || !isScreenOn || isLocked) {
+            postWakeFallbackNotification(wakeIntent)
+        }
+        scheduleRestart(if (isScreenOn) 3500L else 6000L)
     }
 
     private fun postWakeFallbackNotification(wakeIntent: Intent) {
@@ -317,7 +380,9 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        partialWakePending = false
         _isActive.value = false
+        serviceScope.cancel()
         handler.removeCallbacksAndMessages(null)
         try {
             recognizer?.destroy()
@@ -329,6 +394,9 @@ class WakeWordService : Service() {
     }
 
     companion object {
+        private val WAKE_PHRASE_REGEX = Regex(
+            "(?i)(?:hey|hi|hello|ok|okay)?\\s*(?:aiyara|ayara|aiara|eyara|अयारा|ऐयारा|आयारा|एयारा)"
+        )
         const val CHANNEL_ID = "aiyara_wake_word"
         const val NOTIFICATION_ID = 4201
         const val WAKE_ALERT_CHANNEL_ID = "aiyara_wake_alert"

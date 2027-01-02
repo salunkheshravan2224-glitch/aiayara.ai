@@ -735,6 +735,10 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { settingsRepo.setAutoSpeak(enabled) }
     }
 
+    fun setContinuousConversation(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setContinuousConversation(enabled) }
+    }
+
     fun setWeatherCity(city: String) {
         viewModelScope.launch {
             settingsRepo.setWeatherCity(city)

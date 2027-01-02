@@ -324,6 +324,7 @@ fun AiyaraApp(
                             onSetSpeechPitch = viewModel::setSpeechPitch,
                             onSetAutoSpeak = viewModel::setAutoSpeak,
                             onToggleWakeWord = handleWakeWordToggle,
+                            onToggleContinuousConversation = viewModel::setContinuousConversation,
                             onToggleMicMute = viewModel::setMicMuted,
                             onOpenDefaultAssistantSettings = viewModel::openDefaultAssistantSettings,
                             onSaveWeatherCity = viewModel::setWeatherCity,

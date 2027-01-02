@@ -117,6 +117,7 @@ fun SettingsScreen(
     onSetSpeechPitch: (Float) -> Unit,
     onSetAutoSpeak: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
+    onToggleContinuousConversation: (Boolean) -> Unit,
     onToggleMicMute: (Boolean) -> Unit,
     onOpenDefaultAssistantSettings: () -> Unit,
     onSaveWeatherCity: (String) -> Unit,
@@ -644,6 +645,28 @@ fun SettingsScreen(
                         checked = settings.wakeWordEnabled,
                         onCheckedChange = onToggleWakeWord,
                         modifier = Modifier.testTag("wake_word_switch")
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Continuous Conversation", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Keep listening for follow-ups after replying until you say \"Stop\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.continuousConversation,
+                        onCheckedChange = onToggleContinuousConversation,
+                        modifier = Modifier.testTag("continuous_conversation_switch")
                     )
                 }
 

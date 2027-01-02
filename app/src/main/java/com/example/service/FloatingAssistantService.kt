@@ -107,6 +107,7 @@ class FloatingAssistantService : Service() {
     private var currentSettings: AppSettings = AppSettings()
     private var isListening = false
     private var overlayState: String = STATE_IDLE
+    private var autoFollowUpTurns = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -142,29 +143,20 @@ class FloatingAssistantService : Service() {
 
                         override fun onDone(utteranceId: String?) {
                             mainHandler.post {
-                                if (overlayState == STATE_SPEAKING) {
-                                    applyBubbleStateAnimation(STATE_IDLE)
-                                }
-                                WakeWordService.resumeAfterOverlay(this@FloatingAssistantService)
+                                handleTtsFinished(utteranceId, failed = false)
                             }
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
                             mainHandler.post {
-                                if (overlayState == STATE_SPEAKING) {
-                                    applyBubbleStateAnimation(STATE_IDLE)
-                                }
-                                WakeWordService.resumeAfterOverlay(this@FloatingAssistantService)
+                                handleTtsFinished(utteranceId, failed = true)
                             }
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
                             mainHandler.post {
-                                if (overlayState == STATE_SPEAKING) {
-                                    applyBubbleStateAnimation(STATE_IDLE)
-                                }
-                                WakeWordService.resumeAfterOverlay(this@FloatingAssistantService)
+                                handleTtsFinished(utteranceId, failed = true)
                             }
                         }
                     })
@@ -195,12 +187,73 @@ class FloatingAssistantService : Service() {
         }
         _isRunning.value = true
         if (intent?.action == ACTION_WAKE_LISTEN) {
+            autoFollowUpTurns = 0
             if (panelView == null) {
                 showCommandPanel()
             }
-            startOverlaySpeech()
+            val initialCmd = intent.getStringExtra(EXTRA_INITIAL_COMMAND)?.trim()
+            if (!initialCmd.isNullOrBlank()) {
+                handleOverlayCommand(initialCmd)
+            } else {
+                speakWakeGreetingThenListen()
+            }
         }
         return START_STICKY
+    }
+
+    private fun handleTtsFinished(utteranceId: String?, failed: Boolean) {
+        when (utteranceId) {
+            UTTERANCE_WAKE_GREETING -> {
+                if (panelView != null) {
+                    startOverlaySpeech()
+                } else {
+                    applyBubbleStateAnimation(STATE_IDLE)
+                    WakeWordService.resumeAfterOverlay(this)
+                }
+            }
+            UTTERANCE_REPLY_CLOSE -> {
+                dismissPanel()
+            }
+            UTTERANCE_REPLY_CONTINUE -> {
+                if (!failed && panelView != null && currentSettings.continuousConversation &&
+                    pendingAction == null && autoFollowUpTurns < MAX_AUTO_FOLLOWUP_TURNS
+                ) {
+                    autoFollowUpTurns++
+                    mainHandler.postDelayed({
+                        if (panelView != null && pendingAction == null && !isListening) {
+                            startOverlaySpeech(fromAutoContinue = true)
+                        }
+                    }, 320L)
+                } else {
+                    applyBubbleStateAnimation(STATE_IDLE)
+                    WakeWordService.resumeAfterOverlay(this)
+                }
+            }
+            else -> {
+                if (overlayState == STATE_SPEAKING) {
+                    applyBubbleStateAnimation(STATE_IDLE)
+                }
+                WakeWordService.resumeAfterOverlay(this)
+            }
+        }
+    }
+
+    private fun speakWakeGreetingThenListen() {
+        val lang = currentSettings.selectedLanguage
+        val greeting = when (lang) {
+            AssistantLanguage.MARATHI -> "हो, मी ऐकतेय."
+            AssistantLanguage.HINDI -> "हाँ, मैं सुन रही हूँ।"
+            else -> "Yes, I'm listening."
+        }
+        updatePanelText("AIYARA: $greeting")
+        if (!currentSettings.autoSpeakReplies || !ttsReady || textToSpeech == null) {
+            startOverlaySpeech()
+            return
+        }
+        val queued = speakInternal(greeting, lang, currentSettings, UTTERANCE_WAKE_GREETING)
+        if (!queued) {
+            startOverlaySpeech()
+        }
     }
 
     private fun startOverlayNotification() {
@@ -692,10 +745,13 @@ class FloatingAssistantService : Service() {
         }
     }
 
-    private fun startOverlaySpeech() {
+    private fun startOverlaySpeech(fromAutoContinue: Boolean = false) {
         stopSpeaking()
         pendingAction = null
         confirmRow?.visibility = View.GONE
+        if (!fromAutoContinue) {
+            autoFollowUpTurns = 0
+        }
 
         if (WakeWordService.isMuted.value || currentSettings.isMicMuted) {
             updatePanelText("Microphone is muted. Unmute in AIYARA Privacy settings.")
@@ -728,7 +784,10 @@ class FloatingAssistantService : Service() {
                     override fun onReadyForSpeech(params: Bundle?) {
                         isListening = true
                         applyBubbleStateAnimation(STATE_LISTENING)
-                        updatePanelText("Listening... speak a command or question in MR, HI, or EN.")
+                        updatePanelText(
+                            if (fromAutoContinue) "Listening for follow-up... say \"Stop\" when done."
+                            else "Listening... speak a command or question in MR, HI, or EN."
+                        )
                     }
 
                     override fun onBeginningOfSpeech() = Unit
@@ -746,10 +805,12 @@ class FloatingAssistantService : Service() {
                         isListening = false
                         applyBubbleStateAnimation(STATE_IDLE)
                         updatePanelText(
-                            if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-                                "Mic was busy. Please tap Speak again."
-                            } else {
-                                "Didn't catch that. Tap Speak to try again."
+                            when (error) {
+                                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Mic was busy. Please tap Speak again."
+                                SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_NO_MATCH ->
+                                    if (fromAutoContinue) "Paused listening. Say \"Hey AIYARA\" anytime."
+                                    else "Didn't catch that. Tap Speak to try again."
+                                else -> "Didn't catch that. Tap Speak to try again."
                             }
                         )
                         WakeWordService.resumeAfterOverlay(this@FloatingAssistantService)
@@ -811,6 +872,22 @@ class FloatingAssistantService : Service() {
 
                 val replyLang = LanguageDetector.detect(spoken, settings.selectedLanguage)
                 lastDetectedLanguage = replyLang
+
+                // Voice dismissal for hands-free Continuous Conversation Mode (exact/short phrases only)
+                val lowerSpoken = spoken.lowercase().trim().trimEnd('.', '!', '?')
+                val hasDeviceNoun = listOf("flashlight", "torch", "light", "flash", "alarm", "timer", "volume", "call", "फ्लॅशलाइट", "फ्लैशलाइट", "टॉर्च", "अलार्म", "टायमर", "कॉल").any {
+                    lowerSpoken.contains(it)
+                }
+                if (!hasDeviceNoun && STOP_CONVERSATION_PHRASES.any { lowerSpoken == it || lowerSpoken == "hey aiyara $it" || lowerSpoken == "aiyara $it" }) {
+                    val bye = when (replyLang) {
+                        AssistantLanguage.MARATHI -> "ठीक आहे, मी थांबतेय. गरज पडल्यास पुन्हा बोलवा."
+                        AssistantLanguage.HINDI -> "ठीक है, मैं रुक रही हूँ। जरूरत हो तो फिर बुलाइए।"
+                        else -> "Okay, call me anytime."
+                    }
+                    updatePanelText("AIYARA: $bye")
+                    speakReplyOrFinish(bye, replyLang, settings, UTTERANCE_REPLY_CLOSE)
+                    return@launch
+                }
 
                 updatePanelText("You: $spoken\nWorking on it...")
 
@@ -970,19 +1047,35 @@ class FloatingAssistantService : Service() {
         }
     }
 
-    private fun speakReplyOrFinish(text: String, language: AssistantLanguage, settings: AppSettings) {
-        if (!settings.autoSpeakReplies || !ttsReady || text.isBlank()) {
-            applyBubbleStateAnimation(STATE_IDLE)
-            WakeWordService.resumeAfterOverlay(this)
+    private fun speakReplyOrFinish(
+        text: String,
+        language: AssistantLanguage,
+        settings: AppSettings,
+        utteranceId: String? = null
+    ) {
+        val targetUtterance = utteranceId ?: when {
+            pendingAction != null -> UTTERANCE_REPLY_FINAL
+            settings.continuousConversation && autoFollowUpTurns < MAX_AUTO_FOLLOWUP_TURNS -> UTTERANCE_REPLY_CONTINUE
+            else -> UTTERANCE_REPLY_FINAL
+        }
+        if (!settings.autoSpeakReplies || !ttsReady || text.isBlank() || textToSpeech == null) {
+            handleTtsFinished(targetUtterance, failed = true)
             return
         }
-        val tts = textToSpeech
-        if (tts == null) {
-            applyBubbleStateAnimation(STATE_IDLE)
-            WakeWordService.resumeAfterOverlay(this)
-            return
+        val queued = speakInternal(text, language, settings, targetUtterance)
+        if (!queued) {
+            handleTtsFinished(targetUtterance, failed = true)
         }
-        try {
+    }
+
+    private fun speakInternal(
+        text: String,
+        language: AssistantLanguage,
+        settings: AppSettings,
+        utteranceId: String
+    ): Boolean {
+        val tts = textToSpeech ?: return false
+        return try {
             val targetLocale = when (language) {
                 AssistantLanguage.MARATHI -> Locale("mr", "IN")
                 AssistantLanguage.HINDI -> Locale("hi", "IN")
@@ -1013,14 +1106,9 @@ class FloatingAssistantService : Service() {
                 .trim()
 
             applyBubbleStateAnimation(STATE_SPEAKING)
-            val rc = tts.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
-            if (rc != TextToSpeech.SUCCESS) {
-                applyBubbleStateAnimation(STATE_IDLE)
-                WakeWordService.resumeAfterOverlay(this)
-            }
+            tts.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.SUCCESS
         } catch (_: Exception) {
-            applyBubbleStateAnimation(STATE_IDLE)
-            WakeWordService.resumeAfterOverlay(this)
+            false
         }
     }
 
@@ -1115,10 +1203,23 @@ class FloatingAssistantService : Service() {
         const val ACTION_STOP = "com.example.action.STOP_FLOATING_OVERLAY"
         const val ACTION_WAKE_LISTEN = "com.example.action.WAKE_LISTEN_OVERLAY"
         const val EXTRA_VOICE_COMMAND = "extra_overlay_voice_command"
+        const val EXTRA_INITIAL_COMMAND = "extra_initial_wake_command"
         const val STATE_IDLE = "idle"
         const val STATE_LISTENING = "listening"
         const val STATE_PROCESSING = "processing"
         const val STATE_SPEAKING = "speaking"
+
+        private const val UTTERANCE_WAKE_GREETING = "aiyara_wake_greeting"
+        private const val UTTERANCE_REPLY_CONTINUE = "aiyara_reply_continue"
+        private const val UTTERANCE_REPLY_CLOSE = "aiyara_reply_close"
+        private const val UTTERANCE_REPLY_FINAL = "aiyara_reply_final"
+        private const val MAX_AUTO_FOLLOWUP_TURNS = 6
+
+        private val STOP_CONVERSATION_PHRASES = listOf(
+            "stop listening", "goodbye", "bye aiyara", "bye", "that's all",
+            "never mind", "cancel", "close assistant", "बंद कर", "थांब",
+            "बाय", "बस इतना ही", "धन्यवाद बंद कर", "रुक जाओ"
+        )
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
@@ -1133,11 +1234,14 @@ class FloatingAssistantService : Service() {
             }
         }
 
-        fun wakeAndListen(context: Context): Boolean {
+        fun wakeAndListen(context: Context, initialCommand: String? = null): Boolean {
             if (!Settings.canDrawOverlays(context)) return false
             return try {
                 val intent = Intent(context, FloatingAssistantService::class.java).apply {
                     action = ACTION_WAKE_LISTEN
+                    if (!initialCommand.isNullOrBlank()) {
+                        putExtra(EXTRA_INITIAL_COMMAND, initialCommand)
+                    }
                 }
                 context.startService(intent)
                 true

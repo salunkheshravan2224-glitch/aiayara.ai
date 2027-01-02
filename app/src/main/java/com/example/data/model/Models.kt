@@ -57,6 +57,7 @@ data class AppSettings(
     val speechPitch: Float = 1.12f,
     val autoSpeakReplies: Boolean = true,
     val wakeWordEnabled: Boolean = false,
+    val continuousConversation: Boolean = true,
     val isMicMuted: Boolean = false,
     val weatherCity: String = "Pune",
     val wallpaperPath: String = "",
