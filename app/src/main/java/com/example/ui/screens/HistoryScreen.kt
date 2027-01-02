@@ -47,7 +47,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ChatMessageEntity
+import com.example.data.model.CitationCodec
 import com.example.ui.components.GlassCard
+import com.example.ui.components.SourceCitationsSection
 import com.example.ui.components.liquidGlassSurface
 import com.example.ui.theme.AiyaraTheme
 import java.text.SimpleDateFormat
@@ -271,6 +273,22 @@ fun HistoryScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+
+                                if (!isUser && (msg.citationsJson.isNotBlank() || msg.searchQueries.isNotBlank() || msg.searchEntryPointHtml.isNotBlank() || msg.usedWebSearch)) {
+                                    val msgCitations = remember(msg.citationsJson) {
+                                        CitationCodec.decode(msg.citationsJson)
+                                    }
+                                    val msgQueries = remember(msg.searchQueries) {
+                                        CitationCodec.decodeQueries(msg.searchQueries)
+                                    }
+                                    SourceCitationsSection(
+                                        citations = msgCitations,
+                                        searchQueries = msgQueries,
+                                        usedWebSearch = msg.usedWebSearch,
+                                        searchEntryPointHtml = msg.searchEntryPointHtml,
+                                        supportedClaimsCount = msg.supportedClaimsCount
+                                    )
+                                }
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

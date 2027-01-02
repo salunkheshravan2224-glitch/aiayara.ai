@@ -127,6 +127,7 @@ fun SettingsScreen(
     onSetAutoSpeak: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleContinuousConversation: (Boolean) -> Unit,
+    onToggleMemory: (Boolean) -> Unit,
     onToggleMicMute: (Boolean) -> Unit,
     onOpenDefaultAssistantSettings: () -> Unit,
     onSaveWeatherCity: (String) -> Unit,
@@ -813,6 +814,28 @@ fun SettingsScreen(
                         checked = settings.continuousConversation,
                         onCheckedChange = onToggleContinuousConversation,
                         modifier = Modifier.testTag("continuous_conversation_switch")
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Conversation Memory", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Remember recent context so follow-up questions make sense",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.memoryEnabled,
+                        onCheckedChange = onToggleMemory,
+                        modifier = Modifier.testTag("memory_enabled_switch")
                     )
                 }
 

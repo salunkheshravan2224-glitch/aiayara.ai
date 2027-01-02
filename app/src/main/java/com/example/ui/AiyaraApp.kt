@@ -107,6 +107,7 @@ fun AiyaraApp(
     val partialText by viewModel.partialText.collectAsStateWithLifecycle()
     val detectedLang by viewModel.activeDetectedLanguage.collectAsStateWithLifecycle()
     val latestReply by viewModel.latestReply.collectAsStateWithLifecycle()
+    val searchStatus by viewModel.searchStatus.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
@@ -302,6 +303,7 @@ fun AiyaraApp(
                             detectedLanguage = detectedLang,
                             selectedLanguage = settings.selectedLanguage,
                             latestReply = latestReply,
+                            searchStatus = searchStatus,
                             statusBanner = statusBanner,
                             isLiveAiConnected = viewModel.isLiveAiConnected,
                             isMicMuted = settings.isMicMuted,
@@ -378,6 +380,7 @@ fun AiyaraApp(
                             onSetAutoSpeak = viewModel::setAutoSpeak,
                             onToggleWakeWord = handleWakeWordToggle,
                             onToggleContinuousConversation = viewModel::setContinuousConversation,
+                            onToggleMemory = viewModel::setMemoryEnabled,
                             onToggleMicMute = viewModel::setMicMuted,
                             onOpenDefaultAssistantSettings = viewModel::openDefaultAssistantSettings,
                             onSaveWeatherCity = viewModel::setWeatherCity,

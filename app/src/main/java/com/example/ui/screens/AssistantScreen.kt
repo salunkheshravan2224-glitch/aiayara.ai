@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
@@ -64,13 +65,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import androidx.compose.runtime.remember
 import com.example.data.model.AssistantLanguage
 import com.example.data.model.AssistantOrbState
 import com.example.data.model.ChatMessageEntity
+import com.example.data.model.CitationCodec
 import com.example.ui.components.AiPlaceholderNoticeBanner
 import com.example.ui.components.AiyaraOrb
 import com.example.ui.components.GlassCard
+import com.example.ui.components.LiveSearchStatusPill
 import com.example.ui.components.OrbStateChip
+import com.example.ui.components.SourceCitationsSection
 import com.example.ui.components.VoiceWaveformBar
 import com.example.ui.components.liquidGlassSurface
 import com.example.ui.theme.AiyaraTheme
@@ -78,8 +83,12 @@ import com.example.ui.theme.AiyaraTheme
 private data class QuickSuggestion(val label: String, val command: String)
 
 private val quickSuggestions = listOf(
-    QuickSuggestion("Battery", "What is my battery level?"),
+    QuickSuggestion("Today's News", "What are today's top news headlines in India?"),
+    QuickSuggestion("Tech & AI", "Latest AI and technology news updates today"),
+    QuickSuggestion("Cricket Score", "Latest India cricket score today"),
+    QuickSuggestion("आजच्या बातम्या", "आजच्या ताज्या बातम्या सांग"),
     QuickSuggestion("Weather", "Weather"),
+    QuickSuggestion("Battery", "What is my battery level?"),
     QuickSuggestion("Time", "What time is it?"),
     QuickSuggestion("Flashlight On", "Turn on flashlight"),
     QuickSuggestion("25 × 8", "Calculate 25 * 8"),
@@ -97,6 +106,7 @@ fun AssistantScreen(
     detectedLanguage: AssistantLanguage,
     selectedLanguage: AssistantLanguage,
     latestReply: ChatMessageEntity?,
+    searchStatus: String? = null,
     statusBanner: String?,
     isLiveAiConnected: Boolean,
     isMicMuted: Boolean,
@@ -274,7 +284,7 @@ fun AssistantScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Live transcript while listening
+            // Live transcript while listening / staged live search status / latest reply
             if (orbState == AssistantOrbState.LISTENING) {
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -285,7 +295,15 @@ fun AssistantScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+            } else if (orbState == AssistantOrbState.THINKING && !searchStatus.isNullOrBlank()) {
+                LiveSearchStatusPill(stageText = searchStatus)
             } else if (latestReply != null) {
+                val replyCitations = remember(latestReply.citationsJson) {
+                    CitationCodec.decode(latestReply.citationsJson)
+                }
+                val replyQueries = remember(latestReply.searchQueries) {
+                    CitationCodec.decodeQueries(latestReply.searchQueries)
+                }
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -297,9 +315,17 @@ fun AssistantScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = if (latestReply.actionSucceeded == false) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                imageVector = when {
+                                    latestReply.actionSucceeded == false -> Icons.Rounded.ErrorOutline
+                                    latestReply.usedWebSearch -> Icons.Rounded.Public
+                                    else -> Icons.Rounded.CheckCircle
+                                },
                                 contentDescription = null,
-                                tint = if (latestReply.actionSucceeded == false) MaterialTheme.colorScheme.error else ext.success,
+                                tint = when {
+                                    latestReply.actionSucceeded == false -> MaterialTheme.colorScheme.error
+                                    latestReply.usedWebSearch -> MaterialTheme.colorScheme.primary
+                                    else -> ext.success
+                                },
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -342,6 +368,15 @@ fun AssistantScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    if (replyCitations.isNotEmpty() || replyQueries.isNotEmpty() || latestReply.searchEntryPointHtml.isNotBlank() || latestReply.usedWebSearch) {
+                        SourceCitationsSection(
+                            citations = replyCitations,
+                            searchQueries = replyQueries,
+                            usedWebSearch = latestReply.usedWebSearch,
+                            searchEntryPointHtml = latestReply.searchEntryPointHtml,
+                            supportedClaimsCount = latestReply.supportedClaimsCount
+                        )
+                    }
                     if (latestReply.isAiPlaceholder) {
                         Spacer(modifier = Modifier.height(10.dp))
                         AiPlaceholderNoticeBanner()

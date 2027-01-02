@@ -8,6 +8,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.ChatMessageEntity
 import com.example.data.model.ReminderEntity
 import kotlinx.coroutines.flow.Flow
@@ -44,7 +46,7 @@ interface ReminderDao {
 
 @Database(
     entities = [ChatMessageEntity::class, ReminderEntity::class],
-    version = 1,
+    version = 3,
     exportSchema = false
 )
 abstract class AiyaraDatabase : RoomDatabase() {
@@ -52,6 +54,21 @@ abstract class AiyaraDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
 
     companion object {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN citationsJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN searchQueries TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN usedWebSearch INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN searchEntryPointHtml TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN supportedClaimsCount INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: AiyaraDatabase? = null
 
@@ -61,7 +78,10 @@ abstract class AiyaraDatabase : RoomDatabase() {
                     context.applicationContext,
                     AiyaraDatabase::class.java,
                     "aiyara_local.db"
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .build()
+                    .also { instance = it }
             }
     }
 }

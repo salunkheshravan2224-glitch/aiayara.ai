@@ -1,8 +1,11 @@
 package com.example.data.model
 
+import android.net.Uri
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.ui.theme.ThemeMode
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class AssistantLanguage(
     val code: String,
@@ -37,8 +40,104 @@ data class ChatMessageEntity(
     val actionTag: String? = null,
     val actionSucceeded: Boolean? = null,
     val isAiPlaceholder: Boolean = false,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val citationsJson: String = "",
+    val searchQueries: String = "",
+    val usedWebSearch: Boolean = false,
+    val searchEntryPointHtml: String = "",
+    val supportedClaimsCount: Int = 0
 )
+
+data class SourceCitation(
+    val title: String,
+    val url: String,
+    val domain: String
+)
+
+object CitationCodec {
+    private const val MAX_CITATIONS = 8
+    private const val MAX_QUERIES = 4
+    private const val QUERY_SEP = "\n"
+
+    fun extractDomain(rawUrl: String): String {
+        val host = try {
+            Uri.parse(rawUrl).host.orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        return host.removePrefix("www.").ifBlank { "web source" }
+    }
+
+    fun isSafeWebUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        return trimmed.startsWith("https://", ignoreCase = true) ||
+            trimmed.startsWith("http://", ignoreCase = true)
+    }
+
+    fun encode(citations: List<SourceCitation>): String {
+        if (citations.isEmpty()) return ""
+        val arr = JSONArray()
+        citations.take(MAX_CITATIONS).forEach { c ->
+            if (isSafeWebUrl(c.url)) {
+                arr.put(
+                    JSONObject()
+                        .put("title", c.title)
+                        .put("url", c.url)
+                        .put("domain", c.domain)
+                )
+            }
+        }
+        return if (arr.length() == 0) "" else arr.toString()
+    }
+
+    fun decode(json: String): List<SourceCitation> {
+        if (json.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(json)
+            val result = mutableListOf<SourceCitation>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val url = obj.optString("url").trim()
+                if (!isSafeWebUrl(url)) continue
+                val domain = obj.optString("domain").trim().ifBlank { extractDomain(url) }
+                val title = obj.optString("title").trim().ifBlank { domain }
+                result.add(SourceCitation(title = title, url = url, domain = domain))
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun encodeQueries(queries: List<String>): String =
+        queries.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_QUERIES).joinToString(QUERY_SEP)
+
+    fun decodeQueries(raw: String): List<String> =
+        if (raw.isBlank()) emptyList()
+        else raw.split(QUERY_SEP).map { it.trim() }.filter { it.isNotEmpty() }
+
+    /**
+     * Strips any active script tags or inline event handlers from Gemini's
+     * searchEntryPoint.renderedContent before rendering in a JS-disabled WebView.
+     */
+    fun sanitizeSearchEntryPointHtml(rawHtml: String): String {
+        if (rawHtml.isBlank()) return ""
+        return rawHtml
+            .replace(Regex("(?is)<script[^>]*>.*?</script>"), "")
+            .replace(Regex("(?is)<iframe[^>]*>.*?</iframe>"), "")
+            .replace(Regex("(?i)\\son[a-z]+\\s*=\\s*\"[^\"]*\""), "")
+            .replace(Regex("(?i)\\son[a-z]+\\s*=\\s*'[^']*'"), "")
+            .replace(Regex("(?i)href\\s*=\\s*\"javascript:[^\"]*\""), "href=\"#\"")
+            .replace(Regex("(?i)href\\s*=\\s*'javascript:[^']*'"), "href='#'")
+            .trim()
+    }
+
+    /**
+     * Builds a safe Google Search URL for a suggested query chip.
+     */
+    fun buildGoogleSearchUrl(query: String): String =
+        "https://www.google.com/search?q=" + Uri.encode(query.trim())
+}
 
 @Entity(tableName = "reminders")
 data class ReminderEntity(
@@ -58,6 +157,7 @@ data class AppSettings(
     val autoSpeakReplies: Boolean = true,
     val wakeWordEnabled: Boolean = false,
     val continuousConversation: Boolean = true,
+    val memoryEnabled: Boolean = true,
     val isMicMuted: Boolean = false,
     val weatherCity: String = "Pune",
     val wallpaperPath: String = "",
@@ -137,6 +237,14 @@ data class ActionExecutionResult(
 )
 
 sealed interface AiResult {
-    data class LiveReply(val text: String, val language: AssistantLanguage) : AiResult
+    data class LiveReply(
+        val text: String,
+        val language: AssistantLanguage,
+        val citations: List<SourceCitation> = emptyList(),
+        val searchQueries: List<String> = emptyList(),
+        val usedWebSearch: Boolean = false,
+        val searchEntryPointHtml: String = "",
+        val supportedClaimsCount: Int = 0
+    ) : AiResult
     data class Error(val message: String) : AiResult
 }

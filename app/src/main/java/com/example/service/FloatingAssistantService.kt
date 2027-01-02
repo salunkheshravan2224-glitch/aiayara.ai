@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -49,8 +50,10 @@ import com.example.data.model.AiResult
 import com.example.data.model.AppSettings
 import com.example.data.model.AssistantLanguage
 import com.example.data.model.ChatMessageEntity
+import com.example.data.model.CitationCodec
 import com.example.data.model.PendingSensitiveAction
 import com.example.data.model.ReminderEntity
+import com.example.data.model.SourceCitation
 import com.example.data.remote.WeatherRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -91,6 +94,7 @@ class FloatingAssistantService : Service() {
     private var panelStatusText: TextView? = null
     private var panelReplyScroll: ScrollView? = null
     private var panelStateChip: TextView? = null
+    private var panelSourcesView: TextView? = null
     private var speakChip: TextView? = null
     private var confirmRow: LinearLayout? = null
     private var waveBars: List<View> = emptyList()
@@ -592,6 +596,16 @@ class FloatingAssistantService : Service() {
         panelReplyScroll = replyScroll
         card.addView(replyScroll)
 
+        val sourcesText = TextView(this).apply {
+            visibility = View.GONE
+            setTextColor(Color.parseColor("#38BDF8"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setPadding(dp(2), dp(2), dp(2), dp(6))
+            maxLines = 2
+        }
+        panelSourcesView = sourcesText
+        card.addView(sourcesText)
+
         // Inline confirmation row for sensitive actions (Call, WhatsApp, SMS, Tap Send)
         val confirmContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -749,6 +763,7 @@ class FloatingAssistantService : Service() {
         stopSpeaking()
         pendingAction = null
         confirmRow?.visibility = View.GONE
+        panelSourcesView?.visibility = View.GONE
         if (!fromAutoContinue) {
             autoFollowUpTurns = 0
         }
@@ -937,11 +952,29 @@ class FloatingAssistantService : Service() {
                     return@launch
                 }
 
-                // 2. General conversational question -> answer live with Gemini AI right over the current app
-                updatePanelText("You: $spoken\n\nAIYARA is thinking...")
+                // 2. General conversational / live web search question -> answer right over the current app
+                mainHandler.post {
+                    panelSourcesView?.visibility = View.GONE
+                    updatePanelText("You: $spoken\n\nAIYARA is thinking...")
+                }
+                if (settings.memoryEnabled) {
+                    try {
+                        aiRepo.seedHistory(conversationRepo.messages.first())
+                    } catch (_: Exception) {
+                        // Non-fatal
+                    }
+                }
                 val aiResult = aiRepo.ask(
                     prompt = spoken,
                     detectedLanguage = replyLang,
+                    useMemory = settings.memoryEnabled,
+                    onStatus = { stage ->
+                        if (stage.isNotBlank()) {
+                            mainHandler.post {
+                                updatePanelText("You: $spoken\n\n$stage")
+                            }
+                        }
+                    },
                     onPartial = { partial ->
                         mainHandler.post {
                             updatePanelText("You: $spoken\n\nAIYARA: $partial")
@@ -949,12 +982,40 @@ class FloatingAssistantService : Service() {
                     }
                 )
 
-                val (replyText, succeeded, tag) = when (aiResult) {
-                    is AiResult.LiveReply -> Triple(aiResult.text, true, "Gemini AI")
-                    is AiResult.Error -> Triple(aiResult.message, false, "AI Error")
+                val replyText: String
+                val succeeded: Boolean
+                val tag: String
+                val citations: List<SourceCitation>
+                val queries: List<String>
+                val usedSearch: Boolean
+                val entryPointHtml: String
+                val supportedClaims: Int
+
+                when (aiResult) {
+                    is AiResult.LiveReply -> {
+                        replyText = aiResult.text
+                        succeeded = true
+                        tag = if (aiResult.usedWebSearch) "Live Search" else "Gemini AI"
+                        citations = aiResult.citations
+                        queries = aiResult.searchQueries
+                        usedSearch = aiResult.usedWebSearch
+                        entryPointHtml = aiResult.searchEntryPointHtml
+                        supportedClaims = aiResult.supportedClaimsCount
+                    }
+                    is AiResult.Error -> {
+                        replyText = aiResult.message
+                        succeeded = false
+                        tag = "AI Error"
+                        citations = emptyList()
+                        queries = emptyList()
+                        usedSearch = false
+                        entryPointHtml = ""
+                        supportedClaims = 0
+                    }
                 }
 
                 updatePanelText("You: $spoken\n\nAIYARA: $replyText")
+                updateOverlaySources(citations, usedSearch)
                 try {
                     conversationRepo.addMessage(
                         ChatMessageEntity(
@@ -962,7 +1023,12 @@ class FloatingAssistantService : Service() {
                             isFromUser = false,
                             languageCode = replyLang.code,
                             actionTag = tag,
-                            actionSucceeded = succeeded
+                            actionSucceeded = succeeded,
+                            citationsJson = CitationCodec.encode(citations),
+                            searchQueries = CitationCodec.encodeQueries(queries),
+                            usedWebSearch = usedSearch,
+                            searchEntryPointHtml = entryPointHtml,
+                            supportedClaimsCount = supportedClaims
                         )
                     )
                 } catch (_: Exception) {
@@ -1025,6 +1091,35 @@ class FloatingAssistantService : Service() {
             }
         }
         speakReplyOrFinish(result.second, lastDetectedLanguage, currentSettings)
+    }
+
+    private fun updateOverlaySources(citations: List<SourceCitation>, usedSearch: Boolean) {
+        val sv = panelSourcesView ?: return
+        if (citations.isEmpty()) {
+            sv.visibility = if (usedSearch) View.VISIBLE else View.GONE
+            if (usedSearch) {
+                sv.text = "Grounded with Google Search"
+                sv.setOnClickListener(null)
+            }
+            return
+        }
+        val names = citations.take(3).joinToString(" • ") { it.domain }
+        sv.text = "Sources: $names  ↗"
+        sv.visibility = View.VISIBLE
+        val primaryUrl = citations.first().url
+        sv.setOnClickListener {
+            if (CitationCodec.isSafeWebUrl(primaryUrl)) {
+                try {
+                    startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(primaryUrl)).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                } catch (_: Exception) {
+                    // Ignore if no browser available
+                }
+            }
+        }
     }
 
     private fun cancelPendingOverlayAction() {

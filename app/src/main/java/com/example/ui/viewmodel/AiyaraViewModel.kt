@@ -23,6 +23,7 @@ import com.example.data.model.AssistantLanguage
 import com.example.data.model.AssistantOrbState
 import com.example.data.model.BatteryInfo
 import com.example.data.model.ChatMessageEntity
+import com.example.data.model.CitationCodec
 import com.example.data.model.InstalledAppInfo
 import com.example.data.model.PendingSensitiveAction
 import com.example.data.model.ReminderEntity
@@ -116,6 +117,9 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _isThinking = MutableStateFlow(false)
     val isThinking: StateFlow<Boolean> = _isThinking.asStateFlow()
+
+    private val _searchStatus = MutableStateFlow<String?>(null)
+    val searchStatus: StateFlow<String?> = _searchStatus.asStateFlow()
 
     val orbState: StateFlow<AssistantOrbState> = combine(
         speechManager.isListening,
@@ -410,10 +414,17 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 } else {
                     var streamedFirstChunk = false
+                    if (s.memoryEnabled) {
+                        aiRepo.seedHistory(messages.value)
+                    }
                     when (
                         val aiResult = aiRepo.ask(
                             prompt = text,
                             detectedLanguage = detected,
+                            useMemory = s.memoryEnabled,
+                            onStatus = { stage ->
+                                _searchStatus.value = stage.ifBlank { null }
+                            },
                             onPartial = { partial ->
                                 if (!streamedFirstChunk) {
                                     streamedFirstChunk = true
@@ -423,7 +434,9 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                                     text = partial,
                                     isFromUser = false,
                                     languageCode = detected.code,
-                                    actionTag = "Gemini AI",
+                                    actionTag = if (_searchStatus.value?.contains("internet", ignoreCase = true) == true ||
+                                        _searchStatus.value?.contains("Analyzing", ignoreCase = true) == true
+                                    ) "Live Search" else "Gemini AI",
                                     actionSucceeded = true,
                                     isAiPlaceholder = false
                                 )
@@ -434,9 +447,14 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                             text = aiResult.text,
                             isFromUser = false,
                             languageCode = aiResult.language.code,
-                            actionTag = "Gemini AI",
+                            actionTag = if (aiResult.usedWebSearch) "Live Search" else "Gemini AI",
                             actionSucceeded = true,
-                            isAiPlaceholder = false
+                            isAiPlaceholder = false,
+                            citationsJson = CitationCodec.encode(aiResult.citations),
+                            searchQueries = CitationCodec.encodeQueries(aiResult.searchQueries),
+                            usedWebSearch = aiResult.usedWebSearch,
+                            searchEntryPointHtml = aiResult.searchEntryPointHtml,
+                            supportedClaimsCount = aiResult.supportedClaimsCount
                         )
                         is AiResult.Error -> {
                             _statusBanner.value = aiResult.message
@@ -477,6 +495,7 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                 _statusBanner.value = "Action failed: ${e.localizedMessage ?: "unexpected error"}"
             } finally {
                 _isThinking.value = false
+                _searchStatus.value = null
             }
         }
     }
@@ -737,6 +756,19 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setContinuousConversation(enabled: Boolean) {
         viewModelScope.launch { settingsRepo.setContinuousConversation(enabled) }
+    }
+
+    fun setMemoryEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setMemoryEnabled(enabled)
+            if (!enabled) {
+                aiRepo.clearHistory()
+                _statusBanner.value = "Conversation memory paused. Follow-up context cleared."
+            } else {
+                aiRepo.seedHistory(messages.value)
+                _statusBanner.value = "Conversation memory enabled for follow-up questions."
+            }
+        }
     }
 
     fun setWeatherCity(city: String) {

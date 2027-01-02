@@ -29,6 +29,7 @@ class SettingsRepository(private val context: Context) {
         val AUTO_SPEAK = booleanPreferencesKey("auto_speak")
         val WAKE_WORD = booleanPreferencesKey("wake_word")
         val CONTINUOUS_CONVERSATION = booleanPreferencesKey("continuous_conversation")
+        val MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
         val MIC_MUTED = booleanPreferencesKey("mic_muted")
         val WEATHER_CITY = stringPreferencesKey("weather_city")
         val WALLPAPER_PATH = stringPreferencesKey("wallpaper_path")
@@ -50,6 +51,7 @@ class SettingsRepository(private val context: Context) {
             autoSpeakReplies = prefs[Keys.AUTO_SPEAK] ?: true,
             wakeWordEnabled = prefs[Keys.WAKE_WORD] ?: false,
             continuousConversation = prefs[Keys.CONTINUOUS_CONVERSATION] ?: true,
+            memoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
             isMicMuted = prefs[Keys.MIC_MUTED] ?: false,
             weatherCity = prefs[Keys.WEATHER_CITY]?.takeIf { it.isNotBlank() } ?: "Pune",
             wallpaperPath = prefs[Keys.WALLPAPER_PATH] ?: "",
@@ -97,6 +99,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setContinuousConversation(enabled: Boolean) {
         context.aiyaraDataStore.edit { it[Keys.CONTINUOUS_CONVERSATION] = enabled }
+    }
+
+    suspend fun setMemoryEnabled(enabled: Boolean) {
+        context.aiyaraDataStore.edit { it[Keys.MEMORY_ENABLED] = enabled }
     }
 
     suspend fun setMicMuted(muted: Boolean) {

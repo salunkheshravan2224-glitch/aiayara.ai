@@ -546,15 +546,17 @@ class IntentParser(
             return ActionExecutionResult(ok, msg, "Settings")
         }
 
-        // 11. Web Search
-        if (lower.startsWith("search for ") || lower.startsWith("search ") || lower.startsWith("google ") || containsAny(lower, "शोधा", "सर्च करो", "खोजो")) {
+        // 11. Explicit browser search only (conversational live news, scores, and search questions
+        //     flow directly to Gemini with Google Search grounding for spoken answers + citations)
+        if (lower.startsWith("open google and search ") || lower.startsWith("open browser and search ") ||
+            lower.startsWith("search in browser ") || lower.startsWith("google in browser ")
+        ) {
             val query = text
-                .replace(Regex("(?i)^(search for|search|google|look up)\\s+"), "")
-                .replace(Regex("(शोधा|सर्च करो|खोजो)"), "")
+                .replace(Regex("(?i)^(open google and search|open browser and search|search in browser|google in browser)\\s+(for\\s+)?"), "")
                 .trim()
             if (query.isNotEmpty()) {
                 val (ok, msg) = deviceControl.performWebSearch(query)
-                return ActionExecutionResult(ok, msg, "Web Search")
+                return ActionExecutionResult(ok, msg, "Browser Search")
             }
         }
 
