@@ -94,7 +94,8 @@ data class PermissionStatusSummary(
     val batteryUnrestricted: Boolean = false,
     val speechRecognitionAvailable: Boolean = true,
     val ttsAvailable: Boolean = true,
-    val flashlightAvailable: Boolean = true
+    val flashlightAvailable: Boolean = true,
+    val defaultAssistantActive: Boolean = false
 )
 
 @Composable
@@ -130,6 +131,8 @@ fun SettingsScreen(
     onToggleMemory: (Boolean) -> Unit,
     onToggleMicMute: (Boolean) -> Unit,
     onOpenDefaultAssistantSettings: () -> Unit,
+    onRequestAddQuickTile: () -> Unit,
+    onSummonSiriOverlay: () -> Unit,
     onSaveWeatherCity: (String) -> Unit,
     onRequestMicPermission: () -> Unit,
     onRequestContactsPermission: () -> Unit,
@@ -841,33 +844,51 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "For Android privacy, an ongoing notification with Mute & Stop actions stays visible while active. Screen-off wake word and turning on the display depend on Android version, device hardware, battery limits, and system permissions — a regular app cannot guarantee unrestricted Siri-like wake on every phone.",
+                    text = "For Android privacy, an ongoing notification with Mute & Stop actions stays visible while wake word is active. To work like Siri on iPhone: set AIYARA as your Default Digital Assistant, then hold the Power/Side button, Home button, or swipe from a bottom corner over any app.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
+                PermissionRow(
+                    label = "Default Digital Assistant (Side/Home/Corner)",
+                    granted = permissions.defaultAssistantActive,
+                    onGrant = onOpenDefaultAssistantSettings,
+                    actionLabel = if (permissions.defaultAssistantActive) "Manage" else "Set Default"
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onOpenDefaultAssistantSettings,
+                    Button(
+                        onClick = onSummonSiriOverlay,
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("default_assistant_button")
+                            .testTag("summon_siri_overlay_button")
                     ) {
                         Icon(Icons.Rounded.Assistant, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Default Assistant", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Try Siri Overlay", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
-                        onClick = onOpenBatteryOptimization,
-                        modifier = Modifier.weight(1f)
+                        onClick = onRequestAddQuickTile,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("add_quick_tile_button")
                     ) {
-                        Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Battery", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Quick Tile", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onOpenBatteryOptimization,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Unrestricted Battery (Keep Active)")
                 }
             }
         }

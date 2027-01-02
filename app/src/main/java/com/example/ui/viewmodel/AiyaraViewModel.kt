@@ -926,6 +926,24 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
         if (!ok) _statusBanner.value = msg
     }
 
+    fun summonSiriOverlay() {
+        if (!deviceControl.canDrawOverlays()) {
+            _statusBanner.value = "Allow \"Display over other apps\" to preview the Siri-style edge-glow overlay over any app."
+            deviceControl.openSettingsScreen("overlay")
+            return
+        }
+        val started = FloatingAssistantService.wakeAndListen(context)
+        if (!started) {
+            _statusBanner.value = "Couldn't open Siri-style overlay on this device."
+        }
+    }
+
+    fun requestAddQuickSettingsTile() {
+        com.example.core.SiriActivationHelper.requestAddQuickSettingsTile(context) { message ->
+            _statusBanner.value = message
+        }
+    }
+
     fun setWakeWordEnabled(enabled: Boolean) {
         viewModelScope.launch {
             if (enabled) {

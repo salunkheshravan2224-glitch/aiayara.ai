@@ -141,6 +141,40 @@
             </intent-filter>
         </service>
 
+        <!-- Default Digital Assistant (Siri-style power/home button & corner-swipe activation) -->
+        <service
+            android:name=".service.AiyaraVoiceInteractionService"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/voice_interaction_service_label"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".service.AiyaraVoiceInteractionSessionService"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <!-- Quick Settings Tile ("Ask AIYARA") for one-tap activation from any screen -->
+        <service
+            android:name=".service.AiyaraQuickTileService"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_aiyara"
+            android:label="@string/quick_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Broadcast receiver for scheduled local reminders -->
         <receiver
             android:name=".service.ReminderReceiver"

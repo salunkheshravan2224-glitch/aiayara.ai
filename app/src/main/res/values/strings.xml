@@ -32,4 +32,8 @@
     <string name="cd_send_message">Send message</string>
     <string name="cd_stop_speaking">Stop speaking</string>
     <string name="cd_back">Navigate back</string>
+    <string name="voice_interaction_service_label">AIYARA AI Assistant</string>
+    <string name="quick_tile_label">Ask AIYARA</string>
+    <string name="quick_tile_subtitle">Voice &amp; AI</string>
+    <string name="siri_overlay_hint">Listening… ask anything or say a command.</string>
 </resources>

@@ -42,6 +42,7 @@ import com.example.R
 import com.example.core.DeviceControlManager
 import com.example.core.IntentParser
 import com.example.core.LanguageDetector
+import com.example.core.SiriActivationHelper
 import com.example.data.ai.FirebaseGeminiAiRepository
 import com.example.data.local.AiyaraDatabase
 import com.example.data.local.ConversationRepository
@@ -90,6 +91,7 @@ class FloatingAssistantService : Service() {
 
     private var windowManager: WindowManager? = null
     private var bubbleView: View? = null
+    private var edgeGlowView: SiriEdgeGlowView? = null
     private var panelView: View? = null
     private var panelStatusText: TextView? = null
     private var panelReplyScroll: ScrollView? = null
@@ -410,6 +412,7 @@ class FloatingAssistantService : Service() {
 
     private fun applyBubbleStateAnimation(state: String) {
         overlayState = state
+        edgeGlowView?.setAssistantState(state)
         val bubble = bubbleView ?: return
         bubblePulseAnimator?.cancel()
         val colors = when (state) {
@@ -512,6 +515,8 @@ class FloatingAssistantService : Service() {
     }
 
     private fun showCommandPanel() {
+        SiriActivationHelper.triggerActivationHaptic(this)
+        showEdgeGlowOverlay()
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -701,7 +706,48 @@ class FloatingAssistantService : Service() {
             applyBubbleStateAnimation(overlayState)
         } catch (_: Exception) {
             panelView = null
+            removeEdgeGlowOverlay()
         }
+    }
+
+    private fun showEdgeGlowOverlay() {
+        if (edgeGlowView != null) {
+            edgeGlowView?.setAssistantState(overlayState)
+            return
+        }
+        val glow = SiriEdgeGlowView(this).apply {
+            isClickable = false
+            isFocusable = false
+        }
+        val glowParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        edgeGlowView = glow
+        try {
+            windowManager?.addView(glow, glowParams)
+            glow.setAssistantState(overlayState)
+            glow.startGlow()
+        } catch (_: Exception) {
+            edgeGlowView = null
+        }
+    }
+
+    private fun removeEdgeGlowOverlay() {
+        edgeGlowView?.stopGlow()
+        edgeGlowView?.let {
+            try {
+                windowManager?.removeView(it)
+            } catch (_: Exception) {
+                // Ignore
+            }
+        }
+        edgeGlowView = null
     }
 
     private fun runQuickNavAction(action: String) {
@@ -1250,6 +1296,7 @@ class FloatingAssistantService : Service() {
         }
         panelView = null
         panelStatusText = null
+        removeEdgeGlowOverlay()
         WakeWordService.resumeAfterOverlay(this)
     }
 

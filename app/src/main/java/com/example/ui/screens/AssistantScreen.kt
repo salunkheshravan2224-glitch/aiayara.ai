@@ -139,6 +139,77 @@ fun AssistantScreen(
             .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Pinned brand header (never clips behind status bar when scrolling replies)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 600.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = stringResource(R.string.app_tagline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(
+                    onClick = onToggleMicMute,
+                    modifier = Modifier.testTag("assistant_mic_mute_button")
+                ) {
+                    Icon(
+                        imageVector = if (isMicMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                        contentDescription = stringResource(R.string.cd_mic_mute),
+                        tint = if (isMicMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onPickWallpaper,
+                    modifier = Modifier.testTag("assistant_wallpaper_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Wallpaper,
+                        contentDescription = "Choose liquid glass wallpaper",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .liquidGlassSurface(cornerRadius = 50.dp)
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = when (selectedLanguage) {
+                            AssistantLanguage.AUTO -> "MR • HI • EN"
+                            AssistantLanguage.MARATHI -> "मराठी"
+                            AssistantLanguage.HINDI -> "हिन्दी"
+                            AssistantLanguage.ENGLISH -> "ENG"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -147,74 +218,7 @@ fun AssistantScreen(
                 .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Brand header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = stringResource(R.string.app_tagline),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    IconButton(
-                        onClick = onToggleMicMute,
-                        modifier = Modifier.testTag("assistant_mic_mute_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isMicMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                            contentDescription = stringResource(R.string.cd_mic_mute),
-                            tint = if (isMicMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onPickWallpaper,
-                        modifier = Modifier.testTag("assistant_wallpaper_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Wallpaper,
-                            contentDescription = "Choose liquid glass wallpaper",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .liquidGlassSurface(cornerRadius = 50.dp)
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = when (selectedLanguage) {
-                                AssistantLanguage.AUTO -> "MR • HI • EN"
-                                AssistantLanguage.MARATHI -> "मराठी"
-                                AssistantLanguage.HINDI -> "हिन्दी"
-                                AssistantLanguage.ENGLISH -> "ENG"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Non-blocking status / permission / error banner
             AnimatedVisibility(

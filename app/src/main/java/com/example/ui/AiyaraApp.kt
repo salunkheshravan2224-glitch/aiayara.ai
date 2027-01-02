@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import com.example.core.SiriActivationHelper
 import com.example.core.WallpaperStorage
 import com.example.data.model.PendingSensitiveAction
 import com.example.service.AiyaraAccessibilityService
@@ -280,7 +281,8 @@ fun AiyaraApp(
             batteryUnrestricted = viewModel.deviceControl.isIgnoringBatteryOptimizations(),
             speechRecognitionAvailable = sttAvailable,
             ttsAvailable = ttsAvailable,
-            flashlightAvailable = viewModel.deviceControl.isFlashlightAvailable()
+            flashlightAvailable = viewModel.deviceControl.isFlashlightAvailable(),
+            defaultAssistantActive = SiriActivationHelper.isDefaultDigitalAssistant(appContext)
         )
     }
 
@@ -325,6 +327,7 @@ fun AiyaraApp(
                             weatherCity = settings.weatherCity,
                             onToggleFlashlight = viewModel::toggleFlashlight,
                             onToggleFloatingBubble = viewModel::toggleFloatingBubble,
+                            onSummonSiriOverlay = viewModel::summonSiriOverlay,
                             onOpenAccessibilitySettings = { viewModel.openSettingsScreen("accessibility") },
                             onPerformAccessibilityAction = viewModel::performQuickAccessibilityAction,
                             onSetVolume = viewModel::setMediaVolume,
@@ -383,6 +386,8 @@ fun AiyaraApp(
                             onToggleMemory = viewModel::setMemoryEnabled,
                             onToggleMicMute = viewModel::setMicMuted,
                             onOpenDefaultAssistantSettings = viewModel::openDefaultAssistantSettings,
+                            onRequestAddQuickTile = viewModel::requestAddQuickSettingsTile,
+                            onSummonSiriOverlay = viewModel::summonSiriOverlay,
                             onSaveWeatherCity = viewModel::setWeatherCity,
                             onRequestMicPermission = {
                                 micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)

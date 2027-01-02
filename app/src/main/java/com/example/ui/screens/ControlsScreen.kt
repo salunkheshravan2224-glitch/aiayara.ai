@@ -95,6 +95,7 @@ fun ControlsScreen(
     weatherCity: String,
     onToggleFlashlight: (Boolean) -> Unit,
     onToggleFloatingBubble: (Boolean) -> Unit,
+    onSummonSiriOverlay: () -> Unit = {},
     onOpenAccessibilitySettings: () -> Unit,
     onPerformAccessibilityAction: (String) -> Unit,
     onSetVolume: (Float) -> Unit,
@@ -215,6 +216,22 @@ fun ControlsScreen(
                         onCheckedChange = onToggleFloatingBubble,
                         modifier = Modifier.testTag("floating_bubble_switch")
                     )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onSummonSiriOverlay,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("controls_summon_siri_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BubbleChart,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Summon Siri-Style Overlay")
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))

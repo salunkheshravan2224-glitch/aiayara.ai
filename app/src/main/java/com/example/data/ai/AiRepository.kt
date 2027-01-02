@@ -175,7 +175,12 @@ object SearchIntentDetector {
         val msg = e.message.orEmpty()
         val lower = msg.lowercase()
         if ("app check" in lower) {
-            return "Security verification failed (App Check). Please check Firebase configuration and try again."
+            val detail = msg.take(120).trim()
+            return if (detail.isNotBlank()) {
+                "Security verification failed (App Check): $detail"
+            } else {
+                "Security verification failed (App Check). Please check internet, update to the latest APK, and try again."
+            }
         }
         if (usedSearch && ("google_search" in lower || "search" in lower || "tool" in lower) &&
             ("not supported" in lower || "unsupported" in lower || "400" in lower)
