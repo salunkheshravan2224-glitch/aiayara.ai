@@ -1,5 +1,6 @@
 package com.example.core
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -83,12 +84,25 @@ object WallpaperStorage {
     }
 
     suspend fun saveFromUri(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        val tempInput = File(context.cacheDir, "wallpaper_import_${System.currentTimeMillis()}.tmp")
         try {
-            val resolver = context.contentResolver
+            // Read the content:// URI stream ONCE into a local cache file so transient
+            // Gallery / Photo Picker / Google Photos providers never fail on re-open.
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempInput).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return@withContext Result.failure(IllegalStateException("Could not open selected image from gallery."))
+
+            if (!tempInput.exists() || tempInput.length() == 0L) {
+                return@withContext Result.failure(IllegalStateException("Selected image file was empty."))
+            }
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: return@withContext Result.failure(IllegalStateException("Could not open selected image."))
+            BitmapFactory.decodeFile(tempInput.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return@withContext Result.failure(IllegalStateException("Unsupported or unreadable image format."))
+            }
 
             val largest = max(bounds.outWidth, bounds.outHeight)
             var sampleSize = 1
@@ -96,33 +110,30 @@ object WallpaperStorage {
                 sampleSize *= 2
             }
 
-            // Read EXIF orientation safely (supported on API 24+ InputStream constructor)
             val rotationDegrees = try {
-                resolver.openInputStream(uri)?.use { stream ->
-                    when (ExifInterface(stream).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL
-                    )) {
-                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                        else -> 0f
-                    }
-                } ?: 0f
+                when (ExifInterface(tempInput.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
             } catch (_: Exception) {
                 0f
             }
 
             val rawBitmap = try {
                 val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+                BitmapFactory.decodeFile(tempInput.absolutePath, opts)
             } catch (_: OutOfMemoryError) {
                 val safeOpts = BitmapFactory.Options().apply {
                     inSampleSize = sampleSize * 2
                     inPreferredConfig = Bitmap.Config.RGB_565
                 }
-                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, safeOpts) }
-            } ?: return@withContext Result.failure(IllegalStateException("Could not decode selected image."))
+                BitmapFactory.decodeFile(tempInput.absolutePath, safeOpts)
+            } ?: return@withContext Result.failure(IllegalStateException("Could not decode selected gallery image."))
 
             val transformed = transformBitmap(rawBitmap, MAX_DIMENSION_PX, rotationDegrees)
             val targetFile = saveAtomically(context, transformed)
@@ -132,8 +143,21 @@ object WallpaperStorage {
             Result.success(targetFile.absolutePath)
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            runCatching { if (tempInput.exists()) tempInput.delete() }
         }
     }
+
+    suspend fun applyToDeviceWallpaper(context: Context, bitmap: Bitmap): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val manager = WallpaperManager.getInstance(context)
+                manager.setBitmap(bitmap)
+                Result.success(Unit)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
 
     suspend fun saveFromPreset(context: Context, preset: WallpaperPreset): Result<String> =
         withContext(Dispatchers.IO) {

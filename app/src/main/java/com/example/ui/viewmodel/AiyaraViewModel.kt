@@ -764,10 +764,29 @@ class AiyaraViewModel(application: Application) : AndroidViewModel(application) 
                     settingsRepo.setWallpaperPath(path)
                     settingsRepo.setWallpaperDim(0f)
                     settingsRepo.setWallpaperBlurDp(0f)
-                    _statusBanner.value = "Wallpaper updated."
+                    _statusBanner.value = "Gallery wallpaper set behind liquid glass!"
                 },
                 onFailure = { e ->
                     _statusBanner.value = "Could not load wallpaper: ${e.localizedMessage ?: "unsupported image"}."
+                }
+            )
+        }
+    }
+
+    fun applyWallpaperToDevice() {
+        val bmp = _wallpaperBitmap.value
+        if (bmp == null) {
+            _statusBanner.value = "Choose a gallery photo first."
+            return
+        }
+        viewModelScope.launch {
+            val res = WallpaperStorage.applyToDeviceWallpaper(context, bmp)
+            res.fold(
+                onSuccess = {
+                    _statusBanner.value = "Set as your Android phone wallpaper!"
+                },
+                onFailure = { e ->
+                    _statusBanner.value = "Couldn't set phone wallpaper: ${e.localizedMessage ?: "system restriction"}."
                 }
             )
         }

@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
 
     private var wakeTriggeredState = mutableStateOf(false)
     private var pendingOverlayCommandState = mutableStateOf<String?>(null)
+    private var sharedWallpaperUriState = mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,6 +55,7 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(FloatingAssistantService.EXTRA_VOICE_COMMAND)
             ?.takeIf { it.isNotBlank() }
             ?.let { pendingOverlayCommandState.value = it }
+        extractSharedImageUri(intent)?.let { sharedWallpaperUriState.value = it }
 
         setContent {
             val wakeTriggered by wakeTriggeredState
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity() {
                     val snapshot by vm.snapshot.collectAsStateWithLifecycle()
 
                     val pendingOverlayCommand by pendingOverlayCommandState
+                    val sharedWallpaperUri by sharedWallpaperUriState
 
                     LaunchedEffect(wakeTriggered) {
                         if (wakeTriggered) {
@@ -104,6 +108,14 @@ class MainActivity : ComponentActivity() {
                         if (!cmd.isNullOrBlank()) {
                             pendingOverlayCommandState.value = null
                             vm.submitUserInput(cmd)
+                        }
+                    }
+
+                    LaunchedEffect(sharedWallpaperUri) {
+                        val uri = sharedWallpaperUri
+                        if (uri != null) {
+                            sharedWallpaperUriState.value = null
+                            vm.setWallpaperFromUri(uri)
                         }
                     }
 
@@ -150,6 +162,19 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(FloatingAssistantService.EXTRA_VOICE_COMMAND)
             ?.takeIf { it.isNotBlank() }
             ?.let { pendingOverlayCommandState.value = it }
+        extractSharedImageUri(intent)?.let { sharedWallpaperUriState.value = it }
+    }
+
+    private fun extractSharedImageUri(intent: Intent?): Uri? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        val type = intent.type.orEmpty()
+        if (!type.startsWith("image/")) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
     }
 
     private fun applyLockScreenWakeFlags() {

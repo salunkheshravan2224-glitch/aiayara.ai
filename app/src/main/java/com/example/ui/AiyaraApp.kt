@@ -194,6 +194,12 @@ fun AiyaraApp(
         uri?.let { viewModel.setWallpaperFromUri(it) }
     }
 
+    val wallpaperGetContentFallback = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let { viewModel.setWallpaperFromUri(it) }
+    }
+
     val wallpaperCameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { captured ->
@@ -205,9 +211,17 @@ fun AiyaraApp(
     }
 
     val openWallpaperPicker: () -> Unit = {
-        wallpaperPickerLauncher.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-        )
+        try {
+            wallpaperPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (_: Exception) {
+            try {
+                wallpaperGetContentFallback.launch("image/*")
+            } catch (_: Exception) {
+                viewModel.reportStatus("No gallery or photo picker app found on this device.")
+            }
+        }
     }
 
     val openWallpaperCamera: () -> Unit = {
@@ -338,6 +352,8 @@ fun AiyaraApp(
                         AiyaraTab.SETTINGS -> SettingsScreen(
                             settings = settings,
                             wallpaperBitmap = wallpaperBitmap,
+                            statusBanner = statusBanner,
+                            onDismissStatus = viewModel::clearStatusBanner,
                             availableVoices = availableVoices,
                             permissions = permissionsSummary,
                             isLiveAiConnected = viewModel.isLiveAiConnected,
@@ -350,6 +366,7 @@ fun AiyaraApp(
                             onTakeWallpaperPhoto = openWallpaperCamera,
                             onSelectWallpaperPreset = viewModel::setWallpaperFromPreset,
                             onSetWallpaperFitCrop = viewModel::setWallpaperFitCrop,
+                            onApplyAsPhoneWallpaper = viewModel::applyWallpaperToDevice,
                             onResetWallpaper = viewModel::clearWallpaper,
                             onSetWallpaperDim = viewModel::setWallpaperDim,
                             onSetWallpaperBlur = viewModel::setWallpaperBlurDp,

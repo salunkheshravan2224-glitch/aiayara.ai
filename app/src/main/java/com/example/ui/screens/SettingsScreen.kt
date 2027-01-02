@@ -101,6 +101,8 @@ data class PermissionStatusSummary(
 fun SettingsScreen(
     settings: AppSettings,
     wallpaperBitmap: Bitmap?,
+    statusBanner: String? = null,
+    onDismissStatus: () -> Unit = {},
     availableVoices: List<VoiceOption>,
     permissions: PermissionStatusSummary,
     isLiveAiConnected: Boolean,
@@ -113,6 +115,7 @@ fun SettingsScreen(
     onTakeWallpaperPhoto: () -> Unit,
     onSelectWallpaperPreset: (WallpaperPreset) -> Unit,
     onSetWallpaperFitCrop: (Boolean) -> Unit,
+    onApplyAsPhoneWallpaper: () -> Unit,
     onResetWallpaper: () -> Unit,
     onSetWallpaperDim: (Float) -> Unit,
     onSetWallpaperBlur: (Float) -> Unit,
@@ -164,6 +167,28 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        if (!statusBanner.isNullOrBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 680.dp)
+                        .clickable { onDismissStatus() }
+                        .testTag("settings_status_banner")
+                ) {
+                    Text(
+                        text = statusBanner,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
             }
         }
 
@@ -379,6 +404,16 @@ fun SettingsScreen(
                             Text("Take Photo")
                         }
                         if (wallpaperBitmap != null) {
+                            OutlinedButton(
+                                onClick = onApplyAsPhoneWallpaper,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("apply_device_wallpaper_button")
+                            ) {
+                                Icon(Icons.Rounded.Wallpaper, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Set Phone Wallpaper", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             OutlinedButton(
                                 onClick = onResetWallpaper,
                                 modifier = Modifier
