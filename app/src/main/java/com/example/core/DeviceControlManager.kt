@@ -15,6 +15,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.provider.AlarmClock
 import android.provider.ContactsContract
@@ -614,6 +615,15 @@ class DeviceControlManager(private val context: Context) {
             )
         }
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    fun isIgnoringBatteryOptimizations(): Boolean {
+        return try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+            pm.isIgnoringBatteryOptimizations(context.packageName)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun getTodayAppUsage(limit: Int = 6): List<AppUsageItem> {

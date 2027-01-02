@@ -10,6 +10,10 @@
     <string name="wake_service_unmute">Unmute</string>
     <string name="wake_service_muted_title">AIYARA AI is muted</string>
     <string name="wake_service_muted_text">Microphone paused for privacy. Tap Unmute to resume.</string>
+    <string name="wake_alert_channel_name">Wake Trigger Alerts</string>
+    <string name="wake_alert_channel_desc">Tap-to-open alert if Android blocks waking the screen automatically</string>
+    <string name="wake_alert_title">Hey AIYARA detected</string>
+    <string name="wake_alert_text">Tap to open AIYARA (Android restricted automatic screen wake).</string>
     <string name="assistant_greeting">Hello! I\'m AIYARA. How can I help you?</string>
     <string name="overlay_service_channel_name">Floating Assistant</string>
     <string name="overlay_service_channel_desc">Shows the draggable AIYARA voice bubble over other apps</string>

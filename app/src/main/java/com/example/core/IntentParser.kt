@@ -575,11 +575,15 @@ class IntentParser(
             )
         }
 
-        // 13. Open installed app
-        if (lower.startsWith("open ") || lower.startsWith("launch ") || lower.contains("उघड") || lower.contains("खोलो")) {
-            val targetApp = text
-                .replace(Regex("(?i)^(open|launch|start)\\s+"), "")
-                .replace(Regex("(अॅप|ऐप|उघड|उघडा|खोलो|चालू कर)"), "")
+        // 13. Open installed app (supports English, Hindi, Marathi & Hinglish/Marathish word order)
+        val trailingOpenRegex = Regex("(?i)^(.+?)\\s+(?:app\\s+)?(?:open(?:\\s+kar(?:o)?)?|kholo|khol\\s+do|ughad|ughada|chalu\\s+kar(?:o)?)$")
+        val trailingMatch = trailingOpenRegex.find(text)
+        if (lower.startsWith("open ") || lower.startsWith("launch ") || lower.startsWith("start ") ||
+            lower.contains("उघड") || lower.contains("खोलो") || lower.contains("खोलें") || trailingMatch != null
+        ) {
+            val targetApp = (trailingMatch?.groupValues?.get(1) ?: text)
+                .replace(Regex("(?i)^(open|launch|start)\\s+(the\\s+)?"), "")
+                .replace(Regex("(अॅप|ऐप|उघड|उघडा|खोलो|खोलें|चालू कर|चालू करो)"), "")
                 .trim()
             if (targetApp.isNotEmpty()) {
                 val (ok, msg) = deviceControl.openAppByNameOrPackage(targetApp)

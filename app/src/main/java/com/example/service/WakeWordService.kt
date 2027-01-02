@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -34,6 +35,7 @@ class WakeWordService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private var isRunning = false
     private var isRestartScheduled = false
+    private var isTemporarilyPaused = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,10 +60,22 @@ class WakeWordService : Service() {
                 _isMuted.value = muted
                 if (muted) {
                     pauseRecognition()
-                } else if (isRunning) {
+                } else if (isRunning && !isTemporarilyPaused) {
                     startWakeListeningLoop()
                 }
                 startForegroundNotification()
+                return START_STICKY
+            }
+            ACTION_PAUSE_TEMP -> {
+                isTemporarilyPaused = true
+                pauseRecognition()
+                return START_STICKY
+            }
+            ACTION_RESUME_TEMP -> {
+                isTemporarilyPaused = false
+                if (isRunning && !_isMuted.value) {
+                    scheduleRestart(900L)
+                }
                 return START_STICKY
             }
         }
@@ -167,7 +181,7 @@ class WakeWordService : Service() {
 
     private fun startWakeListeningLoop() {
         handler.post {
-            if (!isRunning || _isMuted.value) return@post
+            if (!isRunning || _isMuted.value || isTemporarilyPaused) return@post
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
                 stopSelf()
                 return@post
@@ -231,8 +245,11 @@ class WakeWordService : Service() {
         }
         if (detected) {
             val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
             val isLocked = km?.isKeyguardLocked == true
-            val triggeredOverlay = !isLocked &&
+            val isScreenOn = pm?.isInteractive != false
+            val triggeredOverlay = isScreenOn &&
+                !isLocked &&
                 Settings.canDrawOverlays(this) &&
                 FloatingAssistantService.wakeAndListen(this)
             if (!triggeredOverlay) {
@@ -240,12 +257,53 @@ class WakeWordService : Service() {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra(EXTRA_WAKE_TRIGGERED, true)
                 }
-                startActivity(wakeIntent)
+                val launched = try {
+                    startActivity(wakeIntent)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                if (!launched || !isScreenOn || isLocked) {
+                    postWakeFallbackNotification(wakeIntent)
+                }
             }
             scheduleRestart(3500L)
             return true
         }
         return false
+    }
+
+    private fun postWakeFallbackNotification(wakeIntent: Intent) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                WAKE_ALERT_CHANNEL_ID,
+                getString(R.string.wake_alert_channel_name),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = getString(R.string.wake_alert_channel_desc)
+            }
+            manager.createNotificationChannel(channel)
+        }
+        val pending = PendingIntent.getActivity(
+            this,
+            103,
+            wakeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alert = NotificationCompat.Builder(this, WAKE_ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_aiyara)
+            .setContentTitle(getString(R.string.wake_alert_title))
+            .setContentText(getString(R.string.wake_alert_text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        try {
+            manager.notify(WAKE_ALERT_NOTIFICATION_ID, alert)
+        } catch (_: SecurityException) {
+            // Ignore if POST_NOTIFICATIONS is not granted
+        }
     }
 
     private fun scheduleRestart(delayMs: Long) {
@@ -273,9 +331,13 @@ class WakeWordService : Service() {
     companion object {
         const val CHANNEL_ID = "aiyara_wake_word"
         const val NOTIFICATION_ID = 4201
+        const val WAKE_ALERT_CHANNEL_ID = "aiyara_wake_alert"
+        const val WAKE_ALERT_NOTIFICATION_ID = 4202
         const val ACTION_STOP = "com.example.action.STOP_WAKE_WORD"
         const val ACTION_TOGGLE_MUTE = "com.example.action.TOGGLE_MUTE_WAKE_WORD"
         const val ACTION_SET_MUTE = "com.example.action.SET_MUTE_WAKE_WORD"
+        const val ACTION_PAUSE_TEMP = "com.example.action.PAUSE_TEMP_WAKE_WORD"
+        const val ACTION_RESUME_TEMP = "com.example.action.RESUME_TEMP_WAKE_WORD"
         const val EXTRA_MUTED = "extra_muted"
         const val EXTRA_WAKE_TRIGGERED = "extra_wake_triggered"
 
@@ -309,6 +371,30 @@ class WakeWordService : Service() {
                         putExtra(EXTRA_MUTED, muted)
                     }
                     context.startService(intent)
+                } catch (_: Exception) {
+                    // Ignore
+                }
+            }
+        }
+
+        fun pauseForOverlay(context: Context) {
+            if (_isActive.value) {
+                try {
+                    context.startService(Intent(context, WakeWordService::class.java).apply {
+                        action = ACTION_PAUSE_TEMP
+                    })
+                } catch (_: Exception) {
+                    // Ignore
+                }
+            }
+        }
+
+        fun resumeAfterOverlay(context: Context) {
+            if (_isActive.value) {
+                try {
+                    context.startService(Intent(context, WakeWordService::class.java).apply {
+                        action = ACTION_RESUME_TEMP
+                    })
                 } catch (_: Exception) {
                     // Ignore
                 }

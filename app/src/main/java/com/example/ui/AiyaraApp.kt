@@ -230,6 +230,7 @@ fun AiyaraApp(
             overlayGranted = viewModel.deviceControl.canDrawOverlays(),
             accessibilityEnabled = isAccessibilityConnected,
             notificationReaderEnabled = isNotificationReaderConnected,
+            batteryUnrestricted = viewModel.deviceControl.isIgnoringBatteryOptimizations(),
             speechRecognitionAvailable = sttAvailable,
             ttsAvailable = ttsAvailable,
             flashlightAvailable = viewModel.deviceControl.isFlashlightAvailable()

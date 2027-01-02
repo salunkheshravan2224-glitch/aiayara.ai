@@ -88,6 +88,7 @@ data class PermissionStatusSummary(
     val overlayGranted: Boolean = false,
     val accessibilityEnabled: Boolean = false,
     val notificationReaderEnabled: Boolean = false,
+    val batteryUnrestricted: Boolean = false,
     val speechRecognitionAvailable: Boolean = true,
     val ttsAvailable: Boolean = true,
     val flashlightAvailable: Boolean = true
@@ -648,7 +649,7 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "For Android privacy, an ongoing notification with Mute & Stop actions stays visible while active. Continuous listening increases battery usage.",
+                    text = "For Android privacy, an ongoing notification with Mute & Stop actions stays visible while active. Screen-off wake word and turning on the display depend on Android version, device hardware, battery limits, and system permissions — a regular app cannot guarantee unrestricted Siri-like wake on every phone.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -738,7 +739,7 @@ fun SettingsScreen(
                 PermissionRow("App Usage Access", permissions.usageAccessGranted, onGrant = onOpenUsageAccess)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Android Restrictions: Continuous microphone listening requires an ongoing notification and may be paused by battery saver. Full power-off/on is blocked by Android, and lock-screen actions respect your device security. Use the orb, floating bubble, or default assistant gesture anytime as a manual fallback.",
+                    text = "Android Restrictions: Continuous microphone listening requires an ongoing notification and may be paused by battery saver or OEM killers. Screen-off wake-word detection and waking the display depend on Android version, device hardware (dedicated low-power hotword DSP is reserved for system assistants), and permissions. Full power-off/on is blocked, and lock-screen actions respect device security. Use the orb, floating bubble, or default assistant gesture anytime.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -763,6 +764,16 @@ fun SettingsScreen(
                 CompatRow("Speech Recognition", if (permissions.speechRecognitionAvailable) "Available" else "Text fallback", permissions.speechRecognitionAvailable)
                 CompatRow("Voice Synthesis (TTS)", if (permissions.ttsAvailable) "Ready" else "Unavailable", permissions.ttsAvailable)
                 CompatRow("Flashlight Hardware", if (permissions.flashlightAvailable) "Available" else "Not present", permissions.flashlightAvailable)
+                CompatRow(
+                    "Battery Mode",
+                    if (permissions.batteryUnrestricted) "Unrestricted" else "Optimized (may pause wake)",
+                    permissions.batteryUnrestricted
+                )
+                CompatRow(
+                    "Screen-Off Wake Word",
+                    "Best-effort · OS/HW limited",
+                    false
+                )
                 CompatRow(
                     "Liquid Glass Mode",
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Live GPU Blur" else "Frost Veil Mode",
