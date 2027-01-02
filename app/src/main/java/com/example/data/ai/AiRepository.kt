@@ -276,16 +276,6 @@ class FirebaseGeminiAiRepository : AiRepository {
         return false
     }
 
-    private fun isNetworkError(e: Exception): Boolean {
-        val chain = generateSequence<Throwable>(e) { it.cause }
-        return chain.any { t ->
-            t is UnknownHostException || t is IOException ||
-                t.message.orEmpty().lowercase().let {
-                    "unable to resolve host" in it || "failed to connect" in it || "network" in it || "no internet" in it
-                }
-        }
-    }
-
     private fun userFriendlyError(e: Exception, usedSearch: Boolean): String =
         SearchIntentDetector.formatFriendlyError(e, usedSearch)
 
